@@ -5,14 +5,15 @@ import xml.etree.ElementTree as ET
 from bs4 import BeautifulSoup
 
 from scripts.common import BASE, RAW, canonical_url, now, write_json
-from scripts.http_client import Client
+from scripts.http_client import Client, CrawlStopped
 
 
 def sitemap_urls(xml):
     root = ET.fromstring(xml)
     # Only top-level url/loc or sitemap/loc, never image:image/image:loc.
+    namespace = root.tag.split('}')[0] + '}' if '}' in root.tag else ''
     return sorted({canonical_url(node.text.strip()) for item in root
-                   for node in item if node.tag == root.tag.replace(root.tag.split('}')[-1], 'loc') and node.text})
+                   for node in item if node.tag == namespace + 'loc' and node.text})
 
 
 def discover(client):
@@ -57,7 +58,7 @@ def inspect_categories(client, discovery):
             output.append({'url': url, 'collected_at': timestamp,
                            'heading': soup.h1.get_text(' ', strip=True) if soup.h1 else None,
                            'product_links': sorted(links), 'pagination_links': sorted(pagination)})
-        except PermissionError:
+        except (PermissionError, CrawlStopped):
             raise
         except Exception as exc:
             failures.append({'url': url, 'error': str(exc)})

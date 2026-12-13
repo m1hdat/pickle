@@ -16,6 +16,10 @@ USER_AGENT = 'PickleHubAcademicCollector/0.1 (educational product facts; sequent
 LOG = logging.getLogger(__name__)
 
 
+class CrawlStopped(RuntimeError):
+    """A site-wide signal: do not move on to another URL."""
+
+
 def retry_after(value):
     if not value:
         return 0
@@ -26,10 +30,12 @@ def retry_after(value):
 
 
 class Client:
-    def __init__(self, delay=3.0, refresh=False):
+    def __init__(self, delay=3.0, refresh=False, offline=False):
         if delay < 3:
             raise ValueError('Minimum network delay is 3 seconds')
-        self.delay, self.refresh, self.last_request = delay, refresh, 0.0
+        if refresh and offline:
+            raise ValueError('refresh and offline are mutually exclusive')
+        self.delay, self.refresh, self.offline, self.last_request = delay, refresh, offline, 0.0
         self.session = requests.Session()
         self.session.headers['User-Agent'] = USER_AGENT
         robots, _ = self._fetch(BASE + '/robots.txt')
@@ -65,6 +71,8 @@ class Client:
         if cached and not self.refresh:
             LOG.info('CACHE %s', url)
             return cached['body'], cached['collected_at']
+        if self.offline:
+            raise FileNotFoundError(f'Offline cache miss: {url}')
         for attempt in range(3):
             time.sleep(max(0, self.delay - (time.monotonic() - self.last_request)))
             self.last_request = time.monotonic()
@@ -80,10 +88,12 @@ class Client:
                 raise PermissionError(f'Access denied {response.status_code}: {url}')
             if response.status_code in (429, 500, 502, 503, 504):
                 if attempt == 2:
+                    if response.status_code == 429:
+                        raise CrawlStopped(f'Rate limit persists; stop and resume later: {url}')
                     response.raise_for_status()
                 wait = max(2 ** (attempt + 1), retry_after(response.headers.get('Retry-After')))
                 if wait > 60:
-                    raise RuntimeError(f'Retry-After {wait:.0f}s; stop and resume later: {url}')
+                    raise CrawlStopped(f'Retry-After {wait:.0f}s; stop and resume later: {url}')
                 time.sleep(wait)
                 continue
             # Never follow an unchecked redirect into a prohibited URL.
@@ -91,6 +101,9 @@ class Client:
                 raise RuntimeError(f'Redirect requires review: {url} -> {response.headers.get("Location")}')
             response.raise_for_status()
             response.encoding = 'utf-8'
+            title = response.text[:3000].lower()
+            if '<title>just a moment' in title or '<title>access denied' in title:
+                raise PermissionError(f'Access challenge detected: {url}')
             timestamp = now()
             write_json(path, {'url': url, 'collected_at': timestamp, 'body': response.text})
             return response.text, timestamp

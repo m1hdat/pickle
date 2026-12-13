@@ -92,9 +92,9 @@ SPEC_ALIASES = {
     'balance': ['balance', 'Cân bằng', 'Điểm cân bằng'],
     'playing_style': ['playing_style', 'Lối chơi', 'Phong cách chơi'],
     'recommended_skill_level': ['recommended_skill_level', 'Trình độ', 'Đối tượng'],
-    'upper_material': ['upper_material', 'Thân giày', 'Chất liệu thân giày'],
+    'upper_material': ['upper_material', 'Thân giày', 'Chất liệu thân giày', 'Chất liệu upper', 'Thân giày (upper)'],
     'outsole_material': ['outsole_material', 'Đế ngoài', 'Chất liệu đế'],
-    'court_type': ['court_type', 'Mặt sân', 'Loại sân'],
+    'court_type': ['court_type', 'Mặt sân', 'Loại sân', 'Mặt sân phù hợp'],
     'indoor_or_outdoor': ['indoor_or_outdoor', 'Môi trường', 'Trong nhà/ngoài trời'],
     'material': ['material', 'Chất liệu'],
     'hole_count': ['hole_count', 'Số lỗ'],
@@ -115,7 +115,9 @@ def specifications(row, category):
         value = source[found.casefold()] if found else None
         normalized = text(value)
         if key.endswith('_mm') or key == 'weight_g':
-            normalized = measurement(value, 'g' if key == 'weight_g' else 'mm')
+            explicit_units = found and (found.endswith(('_mm', '_g')) or
+                                        re.search(r'(mm|cm|inch|\bg\b|kg|gram|gr\b|"\s*$)', str(value), re.I))
+            normalized = measurement(value, 'g' if key == 'weight_g' else 'mm') if explicit_units else None
             if value is not None and normalized is None:
                 flags.append(f'Unparsed measurement {key}: {text(value)}')
         elif key in ('hole_count', 'package_quantity'):

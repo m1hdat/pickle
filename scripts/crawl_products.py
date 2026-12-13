@@ -3,7 +3,7 @@ import argparse
 import logging
 
 from scripts.common import RAW, read_json, stable_id, write_json
-from scripts.http_client import Client
+from scripts.http_client import Client, CrawlStopped
 from scripts.product_parser import parse_product
 
 
@@ -18,7 +18,12 @@ def crawl(client, urls):
             write_json(checkpoint, record)
             records.append(record)
             logging.info('EXTRACT %d/%d %s', index, len(urls), url)
-        except PermissionError:
+        except (PermissionError, CrawlStopped) as exc:
+            failures.append({'url': url, 'error': str(exc), 'aborted': True})
+            write_json(RAW / 'failures.json', failures)
+            write_json(RAW / 'products_raw.json', records)
+            write_json(RAW / 'crawl_summary.json', {'requested': len(urls), 'succeeded': len(records),
+                                                   'failed': len(failures), 'aborted': True})
             raise
         except Exception as exc:
             logging.exception('FAILED %s', url)

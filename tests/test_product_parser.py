@@ -104,3 +104,11 @@ def test_placeholder_color_retains_original_label():
     _, variants = clean_record(raw)
     assert variants[0]['color'] is None
     assert variants[0]['source_options']['color'] == 'Vợt kiểm thử'
+
+
+def test_unlabelled_units_are_not_guessed():
+    raw = parse_product(html_fixture(), URL, STAMP)
+    raw['specs'] = {'Chiều dài': '40', 'thickness_mm': 16}
+    product, _ = clean_record(raw)
+    assert product['specifications']['length_mm'] is None
+    assert product['specifications']['thickness_mm'] == 16
