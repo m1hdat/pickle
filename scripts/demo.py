@@ -7,6 +7,8 @@ import os
 import sys
 from types import SimpleNamespace
 
+from openai import APITimeoutError
+
 from scripts import agent, intent_classifier
 from scripts.common import DATA, ROOT, now, read_json, write_json
 from scripts.tool_registry import FUNCTION_DEFINITIONS
@@ -140,7 +142,7 @@ def verify_demo(case, outcome):
 
 def live_case(case, max_steps, max_tools):
     """One attempt, no retries. Keep only structured, validated business evidence."""
-    evidence = {'classification': None, 'tool_results': [], 'failure_code': None}
+    evidence = {'classification': None, 'tool_results': [], 'failure_code': None, 'http_status': None}
     model_requests = 0
     outcome = None
 
@@ -163,8 +165,12 @@ def live_case(case, max_steps, max_tools):
                         return client.chat.completions.create(**kwargs)
                     except Exception as error:
                         status = getattr(error, 'status_code', None)
+                        evidence['http_status'] = status if type(status) is int and 100 <= status <= 599 else None
                         evidence['failure_code'] = {401: 'authentication_failed', 403: 'access_denied',
-                                                    429: 'quota_or_rate_limit'}.get(status, 'api_error')
+                                                    429: 'quota_or_rate_limit', 502: 'bad_gateway',
+                                                    503: 'service_unavailable', 504: 'gateway_timeout'}.get(evidence['http_status'], 'api_error')
+                        if isinstance(error, (APITimeoutError, TimeoutError)):
+                            evidence['failure_code'] = 'timeout'
                         raise
                 return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
                                        with_options=lambda **options: wrap(client.with_options(**options)))

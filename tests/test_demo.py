@@ -124,18 +124,19 @@ def test_live_runner_collects_validated_evidence_without_raw_model_prose(fake_li
     capsys.readouterr()
 
 
-@pytest.mark.parametrize('status', [401, 429])
+@pytest.mark.parametrize('status', [401, 429, 502, 503, 504])
 def test_live_runner_stops_after_first_api_failure_without_retry(fake_live_environment, monkeypatch, capsys, status):
     from contextlib import contextmanager
     from types import SimpleNamespace
     requests = []
 
-    class Failure(Exception):
-        status_code = status
-
     def create(**kwargs):
+        from httpx2 import Request, Response
+        from openai import APIStatusError
         requests.append(kwargs)
-        raise Failure('Sensitive upstream text must not be persisted')
+        raise APIStatusError('Sensitive upstream text must not be persisted',
+                             response=Response(status, request=Request('POST', demo.intent_classifier.BASE_URL + '/chat/completions')),
+                             body=None)
 
     @contextmanager
     def session():
@@ -150,8 +151,48 @@ def test_live_runner_stops_after_first_api_failure_without_retry(fake_live_envir
     assert report['not_executed_cases'] == ['2', '3']
     row = report['cases'][0]
     assert row['execution']['termination_reason'] == 'model_error' and not row['verified']
-    assert row['failure_code'] == ('authentication_failed' if status == 401 else 'quota_or_rate_limit')
+    assert row['failure_code'] == {401: 'authentication_failed', 429: 'quota_or_rate_limit',
+                                   502: 'bad_gateway', 503: 'service_unavailable', 504: 'gateway_timeout'}[status]
+    assert row['http_status'] == status
     assert 'Sensitive upstream' not in (fake_live_environment / 'runs/buoi1.txt').read_text(encoding='utf-8')
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize('sdk_timeout', [True, False])
+def test_live_runner_stops_on_timeout_without_retry(fake_live_environment, monkeypatch, capsys, sdk_timeout):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from httpx2 import Request
+    from openai import APITimeoutError
+    requests = []
+    options = []
+
+    def create(**kwargs):
+        requests.append(kwargs)
+        if sdk_timeout:
+            raise APITimeoutError(request=Request('POST', demo.intent_classifier.BASE_URL + '/chat/completions'))
+        raise TimeoutError('Sensitive timeout details')
+
+    @contextmanager
+    def session():
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        def with_options(**kwargs):
+            options.append(kwargs)
+            return client
+        client.with_options = with_options
+        yield client
+
+    monkeypatch.setattr(demo.intent_classifier, 'create_client', session)
+    assert demo.main(['--live']) == 1
+    report = read_json(fake_live_environment / 'runs/buoi1.txt')
+    assert len(requests) == 1 and all(option['max_retries'] == 0 for option in options)
+    assert report['not_executed_cases'] == ['2', '3']
+    row = report['cases'][0]
+    assert row['failure_code'] == 'timeout' and row['http_status'] is None
+    assert row['execution']['llm_requests'] == 1 and row['execution']['tool_executions'] == 0
+    assert row['execution']['termination_reason'] == 'model_error'
+    assert not row['verified'] and row['classification'] is None
+    assert 'Sensitive timeout' not in (fake_live_environment / 'runs/buoi1.txt').read_text(encoding='utf-8')
     capsys.readouterr()
 
 
