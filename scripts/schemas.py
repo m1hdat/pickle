@@ -1,4 +1,5 @@
 """Validated processed-data contracts. Unknown facts are nullable."""
+from datetime import date
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, field_validator
@@ -63,6 +64,27 @@ class Customer(BaseModel):
     full_name: str = Field(min_length=3)
     phone: str = Field(pattern=r'^000\d{7}$')
     created_at: AwareDatetime
+
+
+class OrderItem(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    sku: str = Field(pattern=r'^SKU[a-f0-9]{20}$')
+    quantity: int = Field(gt=0)
+    unit_price: int = Field(ge=0)
+    price_source: Literal['variant.price', 'product.sale_price']
+    price_collected_at: AwareDatetime
+
+
+class Order(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    order_id: str = Field(pattern=r'^PH[1-9]\d{3,}$')
+    customer_id: str = Field(pattern=r'^C\d{3,}$')
+    status: Literal['pending', 'confirmed', 'shipping', 'delivered', 'cancelled']
+    order_date: date
+    expected_delivery: date | None
+    delivered_at: date | None
+    items: list[OrderItem] = Field(min_length=1, max_length=4)
+    total_amount: int = Field(ge=0)
 
 
 def validate_model(model, row):
