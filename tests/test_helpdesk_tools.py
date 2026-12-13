@@ -216,6 +216,17 @@ def test_registry_definitions_derive_from_argument_schemas():
     json.dumps(FUNCTION_DEFINITIONS, allow_nan=False)
 
 
+def test_compact_schema_omits_annotations_without_changing_python_defaults():
+    from scripts.schemas import CheckInventoryArgs
+    compact = next(item['function']['parameters'] for item in FUNCTION_DEFINITIONS if item['function']['name'] == 'check_inventory')
+    original = CheckInventoryArgs.model_json_schema()
+    for name in compact['properties']:
+        assert 'default' not in compact['properties'][name]
+        assert original['properties'][name]['default'] is None
+        assert compact['properties'][name]['anyOf'] == original['properties'][name]['anyOf']
+    assert CheckInventoryArgs(sku='SKU' + '0' * 20).color is None
+
+
 @pytest.mark.parametrize('name', ['delete_order', '__import__', 'os.system', '', None, ['lookup_order']])
 def test_registry_rejects_unknown_tools_without_loading_data(shop, monkeypatch, name):
     import scripts.helpdesk_tools as module

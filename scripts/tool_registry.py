@@ -14,7 +14,8 @@ TOOL_REGISTRY = {
 
 def _compact_schema(value):
     if isinstance(value, dict):
-        return {key: _compact_schema(child) for key, child in value.items() if key != 'title'}
+        return {key: _compact_schema(child) for key, child in value.items()
+                if key != 'title' and not (key == 'default' and child is None)}
     if isinstance(value, list):
         return [_compact_schema(child) for child in value]
     return value

@@ -69,7 +69,7 @@ def scenario(name, rows):
         args = {'sku': sku}
         if name == 'ambiguous':
             message, args = f'Shop còn {out_product["name"]} không?', {'product_name': out_product['name']}
-            expected = 'clarification_required'
+            expected, requests = 'clarification_required', 2
         calls = [tool_call('stock', 'check_inventory', args)]
         if name == 'repeated':
             expected = 'repeated_tool_call'

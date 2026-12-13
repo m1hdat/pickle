@@ -138,9 +138,9 @@ def test_ambiguous_product_needs_customer_clarification_not_model_selection(shop
                               completion(calls=[tool_call('choices', 'check_inventory', {'product_name': 'Vợt kiểm thử'})]),
                               completion(calls=[tool_call('guess', 'check_inventory', {'sku': sku})]), completion('Mình đã tự chọn màu đen.'))
     answer = agent.run_agent('Shop còn vợt kiểm thử không?', client=client)
-    assert 'Có 2 lựa chọn' in answer and 'Bạn vui lòng chọn rõ' in answer
+    assert 'Có 2 lựa chọn' in answer and 'Bạn chọn rõ' in answer
     assert 'tự chọn màu đen' not in answer
-    assert json.loads(sent[-1]['messages'][-1]['content'])['code'] == 'CLARIFICATION_REQUIRED'
+    assert len(sent) == 2  # Stop before the scripted model can select a candidate.
 
 
 @pytest.mark.parametrize('name,arguments,code', [
@@ -509,7 +509,7 @@ def test_missing_info_and_ambiguous_results_have_clarification_reason(shop):
     assert outcome['termination_reason'] == 'clarification_required' and outcome['tool_executions'] == 0 and len(sent) == 1
     client, sent = mock_client(classification(), completion(calls=[tool_call('choices', 'check_inventory', {'product_name': 'Vợt kiểm thử'})]), completion('Xong'))
     outcome = agent.run_agent_detailed('Vợt kiểm thử', client=client)
-    assert outcome['termination_reason'] == 'clarification_required' and outcome['tool_executions'] == 1 and len(sent) == 3
+    assert outcome['termination_reason'] == 'clarification_required' and outcome['tool_executions'] == 1 and len(sent) == 2
 
 
 def test_duplicate_signatures_in_one_batch_stop_before_second_dispatch(shop):
@@ -582,3 +582,14 @@ def test_new_order_evidence_allows_previously_ungrounded_sku_call(shop):
     tool_events = [entry for entry in outcome['trace'] if entry['event'] == 'tool']
     assert tool_events[-1]['result_code'] == 'OUT_OF_STOCK'
     assert tool_events[-1]['previous_result_code'] == 'SKU_CONFIRMATION_REQUIRED'
+
+
+def test_unused_assistant_preamble_is_not_resent_to_model(shop):
+    preamble = 'Không cần gửi lại đoạn diễn giải này. ' * 20
+    client, sent = mock_client(classification(),
+                              completion(preamble, calls=[tool_call('stock', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]), completion('Xong'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    assert outcome['termination_reason'] == 'completed'
+    assistant = next(message for message in sent[-1]['messages'] if message['role'] == 'assistant')
+    assert assistant['content'] is None and len(assistant['tool_calls']) == 1
+    assert preamble not in json.dumps(sent[-1], ensure_ascii=False)

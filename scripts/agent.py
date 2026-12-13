@@ -117,7 +117,8 @@ def _assistant_calls(answer, seen_ids):
         calls.append({'id': call.id, 'type': 'function',
                       'function': {'name': call.function.name, 'arguments': call.function.arguments}})
     seen_ids.update(ids)
-    return {'role': 'assistant', 'content': answer.content, 'tool_calls': calls}
+    # Calls are self-contained; do not resend unused model prose/reasoning.
+    return {'role': 'assistant', 'content': None, 'tool_calls': calls}
 
 
 def _known_skus(request, outcomes):
@@ -324,6 +325,9 @@ def _run(message, client, max_steps, max_tools, state):
             if code in ('TOOL_ERROR', 'DATA_UNAVAILABLE'):
                 event['status'] = 'error'
                 return _finish(state, 'tool_error', SAFE_REPLY)
+        if any(item['code'] in ('AMBIGUOUS_PRODUCT', 'AMBIGUOUS_VARIANT', 'CLARIFICATION_REQUIRED') for item in outcomes):
+            # Only the customer can resolve this; another model turn cannot help.
+            return _finish_with_results(state, 'clarification_required', request, outcomes)
 
 
 def run_agent_detailed(message: str, *, client=None, max_steps=MAX_STEPS, max_tools=MAX_TOOLS) -> dict:
