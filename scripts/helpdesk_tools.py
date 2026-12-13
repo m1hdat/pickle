@@ -20,7 +20,9 @@ def result(ok, code, data=None, hint=None):
 
 def _safe_label(value):
     """Bound untrusted display labels; never include HTML or source descriptions."""
-    return (text(re.sub(r'<[^>]*>', '', value)) or '')[:160] if isinstance(value, str) else None
+    if not isinstance(value, str):
+        return None
+    return re.sub(r'<[^>]*>|[<>]', '', text(value) or '')[:160] or None
 
 
 @lru_cache(maxsize=1)
@@ -114,6 +116,8 @@ def _fold(value):
 
 def _match(rows, value, get_label, partial=True):
     query = _fold(value)
+    if not query:
+        return []
     exact = [row for row in rows if _fold(get_label(row)) == query]
     return exact or ([row for row in rows if query in _fold(get_label(row))] if partial else [])
 
