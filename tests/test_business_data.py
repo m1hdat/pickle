@@ -130,6 +130,25 @@ def test_historical_prices_survive_new_catalog_snapshot(catalog, generated):
     assert errors((products, variants), generated, verify_catalog_prices=True)
 
 
+def test_orders_exclude_unpriced_products_but_inventory_keeps_their_skus(catalog):
+    products, variants = deepcopy(catalog)
+    excluded = products[0]['product_id']
+    products[0]['sale_price'] = None
+    rows = generate_business_data(products, variants)
+    excluded_skus = {v['sku'] for v in variants if v['product_id'] == excluded}
+    ordered = {item['sku'] for order in rows['orders'] for item in order['items']}
+    assert not ordered.intersection(excluded_skus)
+    assert excluded_skus <= {row['sku'] for row in rows['inventory']}
+
+
+def test_no_resolved_prices_refuses_order_generation(catalog):
+    products, variants = deepcopy(catalog)
+    for product in products:
+        product['sale_price'] = None
+    with pytest.raises(ValueError, match='No SKU with resolved VND price'):
+        generate_business_data(products, variants)
+
+
 def test_cli_writes_no_outputs_if_validation_fails(catalog, tmp_path, monkeypatch):
     import scripts.generate_mock_data as module
     for filename in ('inventory.json', 'customers.json', 'orders.json'):
