@@ -45,6 +45,36 @@ class LookupOrderArgs(BaseModel):
         return self
 
 
+class CheckInventoryArgs(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    sku: str | None = Field(default=None, pattern=r'^SKU[a-f0-9]{20}$')
+    product_name: str | None = Field(default=None, min_length=3, max_length=160)
+    color: str | None = Field(default=None, min_length=1, max_length=80)
+    size: str | None = Field(default=None, min_length=1, max_length=40)
+    thickness_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+    @field_validator('sku', mode='before')
+    @classmethod
+    def normalize_sku(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value[:3].upper() + value[3:].lower()
+        return value
+
+    @field_validator('product_name', 'color', 'size', mode='before')
+    @classmethod
+    def strip_filter(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode='after')
+    def require_identifier(self):
+        if not self.sku and not self.product_name:
+            raise ValueError('Provide sku or product_name')
+        if self.product_name and sum(char.isalnum() for char in self.product_name) < 3:
+            raise ValueError('Product name must contain at least three letters/digits')
+        return self
+
+
 class Product(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     product_id: str = Field(pattern=r'^P[a-f0-9]{20}$')
