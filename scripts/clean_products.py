@@ -96,10 +96,10 @@ SPEC_ALIASES = {
     'outsole_material': ['outsole_material', 'Đế ngoài', 'Chất liệu đế'],
     'court_type': ['court_type', 'Mặt sân', 'Loại sân', 'Mặt sân phù hợp'],
     'indoor_or_outdoor': ['indoor_or_outdoor', 'Môi trường', 'Trong nhà/ngoài trời'],
-    'material': ['material', 'Chất liệu'],
+    'material': ['material', 'Chất liệu', 'Vật liệu chính'],
     'hole_count': ['hole_count', 'Số lỗ'],
     'diameter_mm': ['diameter_mm', 'Đường kính'],
-    'package_quantity': ['package_quantity', 'Quy cách đóng gói', 'Số lượng/hộp'],
+    'package_quantity': ['package_quantity', 'Quy cách đóng gói', 'Số lượng/hộp', 'Quy cách'],
 }
 PADDLE_FIELDS = list(SPEC_ALIASES)[:12]
 SHOE_FIELDS = ['upper_material', 'outsole_material', 'court_type']
@@ -121,11 +121,24 @@ def specifications(row, category):
             if value is not None and normalized is None:
                 flags.append(f'Unparsed measurement {key}: {text(value)}')
         elif key in ('hole_count', 'package_quantity'):
-            match = re.fullmatch(r'(\d+)\s*(?:lỗ|quả|cái)?', normalized or '', re.I)
+            match = re.fullmatch(r'(?:hộp\s+|ống\s+|bộ\s+)?(\d+)\s*(?:lỗ|quả|cái)?', normalized or '', re.I)
             normalized = int(match[1]) if match else None
         result[key] = normalized
         if found:
             origins[key] = 'source_specifications.' + found
+    if category == 'paddle':
+        dimensions = source.get('kích thước')
+        if dimensions:
+            for key, label in [('length_mm', 'dài'), ('width_mm', 'rộng')]:
+                # Explicit axis labels only: do not guess order in 190 x 420mm.
+                match = re.search(label + r'\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|inch)\b', str(dimensions), re.I)
+                if result[key] is None and match:
+                    result[key] = measurement(match[1] + match[2], 'mm')
+                    origins[key] = 'source_specifications.Kích thước; explicit ' + label + ' label'
+    if category == 'ball' and result['indoor_or_outdoor'] is None:
+        if row.get('source_category') in ('balls-outdoor', 'balls-indoor'):
+            result['indoor_or_outdoor'] = row['source_category'].removeprefix('balls-')
+            origins['indoor_or_outdoor'] = 'source_category exact balls-outdoor/balls-indoor taxonomy'
     if category == 'shoe':
         result['available_sizes'] = sorted({text(v['size']) for v in row['variants'] if text(v.get('size'))}) or None
         result['colors'] = sorted({c for v in row['variants'] if (c := color(v.get('color'), row['product_name']))}) or None

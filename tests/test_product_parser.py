@@ -127,3 +127,25 @@ def test_verified_promotion_original_and_discounted_price():
     assert raw['original_price'] == 900000
     assert raw['price'] == 799000
     assert raw['parser_warnings'] == []
+
+
+def test_explicit_dimension_labels_not_ambiguous_dimension_order():
+    raw = parse_product(html_fixture(), URL, STAMP)
+    raw['specs'] = {'Kích thước': 'Dài 425mm, rộng 185mm'}
+    product, _ = clean_record(raw)
+    assert product['specifications']['length_mm'] == 425
+    assert product['specifications']['width_mm'] == 185
+    raw['specs'] = {'Kích thước': '190 x 420mm'}
+    product, _ = clean_record(raw)
+    assert product['specifications']['length_mm'] is None
+
+
+def test_ball_package_and_category_derived_environment():
+    raw = parse_product(html_fixture(), URL, STAMP)
+    raw['source_category'] = 'balls-outdoor'
+    raw['product_name'] = 'Bóng kiểm thử'
+    raw['specs'] = {'Quy cách': 'Hộp 3 quả', 'Số lỗ': '48 lỗ'}
+    product, _ = clean_record(raw)
+    assert product['specifications']['package_quantity'] == 3
+    assert product['specifications']['hole_count'] == 48
+    assert product['specifications']['indoor_or_outdoor'] == 'outdoor'
