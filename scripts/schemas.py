@@ -2,10 +2,24 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, PrivateAttr, field_validator
 
 Category = Literal['paddle', 'ball', 'shoe', 'sportswear', 'bag', 'backpack', 'accessory', 'training_equipment']
 Availability = Literal['in_stock', 'out_of_stock', 'preorder', 'backorder', 'discontinued']
+
+
+class CustomerRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    intent: Literal['order_tracking', 'inventory_check', 'product_consultation',
+                    'return_request', 'warranty_request', 'unknown']
+    order_id: str | None = Field(pattern=r'^PH[0-9]{4,}$')
+    phone: str | None = Field(pattern=r'^(?:0[0-9]{9}|\+84[0-9]{9})$')
+    _original_message: str | None = PrivateAttr(default=None)
+
+    @property
+    def original_message(self) -> str | None:
+        """Local context for later tools; excluded from model JSON/schema."""
+        return self._original_message
 
 
 class Product(BaseModel):
