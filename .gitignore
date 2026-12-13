@@ -1,0 +1,60 @@
+# Local credentials and environment configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python bytecode, test, type-checking and packaging artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+build/
+dist/
+*.egg-info/
+.ipynb_checkpoints/
+
+# Editor and operating-system temporary files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Temporary crawler caches and local scratch artifacts
+.cache/
+.scrapy/
+crawler_cache/
+.crawler_cache/
+tmp/
+temp/
+*.log
+
+# Raw collection outputs and large local data exports
+data/raw/
+artifacts/raw/
+*.parquet
+*.arrow
+*.zip
+*.tar
+*.tar.gz
+*.7z
+
+# Keep small curated JSON fixtures and runs/*.txt eligible for version control.
