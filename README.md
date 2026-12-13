@@ -2,7 +2,7 @@
 
 Trợ lý hỗ trợ khách hàng tiếng Việt cho **doanh nghiệp bán lẻ pickleball giả lập** tại Việt Nam. Dự án áp dụng **Agent = Model + Harness**: model hiểu ngôn ngữ, Python kiểm soát nghiệp vụ và quyền thực thi.
 
-**Trạng thái:** classifier, hai tool read-only, agent loop, stop conditions và demo runner đã triển khai; **325 test offline pass**. Task 5.2 đang bị chặn vì môi trường chưa có `FITAI_API_KEY`; chưa có kết quả live. Repository [m1hdat/pickle](https://github.com/m1hdat/pickle) đã được xác minh public.
+**Trạng thái:** hoàn tất phần offline Buổi 1: classifier, hai tool read-only, agent loop, stop conditions, **332 test offline pass** và [ba kết quả demo MOCK](runs/buoi1_mock.txt). Chưa có kết quả live. Live tạm hoãn theo yêu cầu chủ dự án do FIT-AI được báo lỗi HTTP 504; đợt này không gọi API để xác minh. Repository [m1hdat/pickle](https://github.com/m1hdat/pickle) đã được xác minh public.
 
 ## Doanh nghiệp và năm nhu cầu khách hàng
 
@@ -26,7 +26,7 @@ Có `unknown` cho yêu cầu không rõ/ngoài lĩnh vực. Ví dụ giới thi�
 - [x] Agent loop có step budget và loop detection, kiểm thử offline. Chưa có file ví dụ `s1_03`/`s1_04` để đối chiếu từng chi tiết.
 - [ ] Ba câu mẫu chạy thật, lưu output vào `runs/buoi1.txt` và công bố dự án hoàn chỉnh. Repo đã public; bằng chứng live còn thiếu.
 
-Task 2–4.2 và 5.1 đã hoàn thành offline. Task 5.2 preflight bổ sung trần tổng 15 request và ghi evidence; chưa chạy live do thiếu key. Mỗi yêu cầu độc lập có commit có ý nghĩa. Chưa có `runs/buoi1.txt`; chỉ tạo sau live attempt thật, không thay bằng mock.
+Task 2–4.2, 5.1 và phần offline của 5.2 đã hoàn thành. Ba câu demo mock đều được đối chiếu JSON cục bộ và kết thúc `completed`, lần lượt 3/3/4 lượt model giả lập, 1/1/2 lượt tool. Đây không phải inference hoặc quota đã dùng. Mỗi yêu cầu độc lập có commit có ý nghĩa. Chưa có `runs/buoi1.txt`; chỉ tạo sau live attempt thật, không thay bằng mock.
 
 ## Kiến trúc và trách nhiệm
 
@@ -62,7 +62,7 @@ Loop detection dùng tên tool + arguments validate/normalize + canonical JSON. 
 
 Reasons: `completed`, `clarification_required`, `step_budget_exceeded`, `tool_budget_exceeded`, `repeated_tool_call`, `invalid_tool_call`, `model_error`, `tool_error`. Trace thường chỉ chứa metadata/counters/codes và usage SDK; không phone, arguments, exception body hoặc hidden reasoning. Observer chỉ xuất classification đã validate và tool results khi caller chủ động yêu cầu, ví dụ runner dùng khách hư cấu.
 
-Runner live có trần **15 request cho cả ba câu**, chạy tuần tự; câu sau nhận budget còn lại, không quá 6. Câu đầu là compatibility check, dùng lại kết quả. Dừng ngay khi một câu không đạt, gồm auth/quota; không retry, không fallback mock hoặc request kiểm tra kết nối riêng.
+Runner live có trần **15 request cho cả ba câu**, chạy tuần tự; câu sau nhận budget còn lại, không quá 6. Câu đầu là compatibility check, dùng lại kết quả. Dừng ngay khi một câu không đạt, gồm HTTP 401/429/502/503/504 hoặc timeout; không retry, không fallback mock hoặc request kiểm tra kết nối riêng. Lưu `http_status` và `failure_code` có chọn lọc, không exception body hoặc headers.
 
 ## Cài đặt và kiểm thử offline
 
@@ -74,13 +74,15 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m scripts.demo
+# Tái lập ba output MOCK để nộp phần offline, UTF-8
+.\.venv\Scripts\python.exe -m scripts.demo --save-mock
 # Chọn một câu mock
 .\.venv\Scripts\python.exe -m scripts.demo --case 3
 ```
 
-Task 5.2: **325 test offline pass**, `pip check` không có dependency lỗi. Network bị chặn trong suite, chỉ mock model boundary; classifier, harness, registry và JSON chạy thật. 13 kịch bản tích hợp gồm đúng/sai/thiếu phone, đơn không tồn tại, còn/hết hàng, mơ hồ, order → inventory, lặp call, budgets, ngoài phạm vi và injection trong bản sao dữ liệu test. Runner tests thêm trần tổng, dừng auth/quota/lỗi compatibility và đối chiếu classification/facts. Pass chứng minh harness deterministic, không chứng minh accuracy/chống injection của Qwen.
+Task 5.2: **332 test offline pass**, `pip check` không có dependency lỗi. Network bị chặn trong suite, chỉ mock model boundary; classifier, harness, registry và JSON chạy thật. 13 kịch bản tích hợp gồm đúng/sai/thiếu phone, đơn không tồn tại, còn/hết hàng, mơ hồ, order → inventory, lặp call, budgets, ngoài phạm vi và injection trong bản sao dữ liệu test. Runner tests thêm trần tổng, HTTP 401/429/502/503/504 và timeout (SDK/built-in), dừng sau một lần gọi, đối chiếu classification/facts và ngăn trộn output mock/live. Pass chứng minh harness deterministic, không chứng minh accuracy/chống injection của Qwen.
 
-Mock mặc định ghi `.cache/demo_mock.json`, không cần key và không ghi `runs/buoi1.txt`. Audit Unicode characters của JSON compact: prompt classifier 438, agent 252; tool definitions giảm 1.077 → 1.002 ký tự. Không resend assistant preamble; clarification giảm 3 → 2 request. Ký tự và mock usage không phải token Qwen hoặc chi phí thực tế.
+Mock mặc định ghi `.cache/demo_mock.json`, không cần key. `--save-mock` ghi thêm [runs/buoi1_mock.txt](runs/buoi1_mock.txt), có nhãn `MOCK` ở report và từng case; không ghi `runs/buoi1.txt`, không dùng cùng `--live`. Audit Unicode characters của JSON compact: prompt classifier 438, agent 252; tool definitions giảm 1.077 → 1.002 ký tự. Không resend assistant preamble; clarification giảm 3 → 2 request. Ký tự và mock usage không phải token Qwen hoặc chi phí thực tế; token usage mock là null.
 
 ## Ba demo và live có kiểm soát
 
@@ -101,7 +103,7 @@ Remove-Variable fitaiCredential
 .\.venv\Scripts\python.exe -m scripts.demo --live --case all
 ```
 
-Base URL `https://api-fit.hcmus.edu.vn/v1`, model `Qwen-27B`. Không tự đọc `.env`; thiếu key dừng trước inference. **Lệnh live chưa chạy trong Task 5.2** do môi trường thiếu key. Nếu integration thất bại, giữ outcome thật, sửa và test offline trước khi xin phép lượt live bổ sung.
+Base URL `https://api-fit.hcmus.edu.vn/v1`, model `Qwen-27B`. Không tự đọc `.env`; thiếu key dừng trước inference. **Lệnh live chưa chạy trong Task 5.2**; chỉ thực hiện khi được cho phép tiếp tục live và môi trường có key hợp lệ. Không đổi provider/model để xử lý gián đoạn dịch vụ. Nếu integration thất bại, giữ outcome thật, sửa và test offline trước khi xin phép lượt live bổ sung.
 
 Sau live attempt thật, runner append UTF-8 vào `runs/buoi1.txt`: model/timestamp, câu hỏi, classification đã validate, tool sequence/kết quả chọn lọc, câu trả lời, counters, reason, verification và usage SDK nếu có. Không headers, credentials, exception body hoặc reasoning. Câu chưa chạy được liệt kê riêng; lỗi không coi là thành công. Không suy ra token thiếu hoặc chi phí tiền.
 
@@ -117,6 +119,7 @@ data/                 # đúng năm dataset ứng dụng
 scripts/              # pipeline, classifier, tools, harness, demo
 tests/                # offline, cấm network
 docs/                 # nguồn dữ liệu, dictionary, chất lượng
+runs/buoi1_mock.txt   # ba demo MOCK đã xác minh, không phải live evidence
 runs/buoi1.txt        # chỉ xuất hiện sau live attempt thật
 .cache/               # ignored: crawler artifacts và mock reports
 ```
