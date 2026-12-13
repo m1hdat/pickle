@@ -2,7 +2,9 @@
 
 PickleHub là dự án học phần Agent Engineering, hướng đến xây dựng trợ lý hỗ trợ khách hàng bằng tiếng Việt cho một doanh nghiệp bán lẻ pickleball giả lập tại Việt Nam. Tên repository dự kiến: `picklehub-helpdesk-agent`.
 
-**Trạng thái hiện tại:** đã khởi tạo Git, `.gitignore` và tài liệu định nghĩa doanh nghiệp. Chưa triển khai agent, công cụ, dữ liệu hay tích hợp API; chưa tạo repository GitHub.
+**Trạng thái hiện tại:** Phase 1 – thu thập và chuẩn bị dữ liệu sản phẩm. Đã xây pipeline Python và kiểm thử offline; xem [báo cáo chất lượng](docs/data_quality_report.md) để biết kết quả snapshot thực tế. Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa triển khai Helpdesk Agent hay tích hợp LLM.
+
+Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu và chạy **54 test offline**. Validation có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
 
 ## Doanh nghiệp và bài toán
 
@@ -66,7 +68,7 @@ Cách tính ngân sách bước và nhận diện hành động lặp sẽ đư�
 
 ## Nguồn và chiến lược dữ liệu
 
-Nguồn tham khảo dự kiến là thông tin sản phẩm công khai tại [Vina Pickleball](https://vinapickleball.vn/): tên, thương hiệu, danh mục, giá, biến thể, màu, kích cỡ, thông số kỹ thuật, mô tả và URL nguồn. Hiện chưa thu thập hay xác minh dữ liệu từ website.
+Nguồn là thông tin sản phẩm công khai tại [Vina Pickleball](https://vinapickleball.vn/). Pipeline lấy facts từ JSON-LD và HTML server-rendered, gồm tên, thương hiệu, danh mục, giá, biến thể, thông số có nhãn và URL nguồn. Không công bố mô tả dài, FAQ, ảnh hoặc bản sao HTML trong repository.
 
 Pipeline dài hạn dự kiến:
 
@@ -77,7 +79,55 @@ Pipeline dài hạn dự kiến:
 - **Phân biệt nguồn gốc:** khi triển khai sẽ tách dữ liệu thu thập và dữ liệu tổng hợp, gắn nhãn nguồn gốc rõ ràng và kiểm tra liên kết giữa sản phẩm, đơn hàng và tồn kho.
 - **Chính sách kinh doanh:** thiết kế riêng cho PickleHub; không mặc định sử dụng chính sách đổi trả hoặc bảo hành của doanh nghiệp tham khảo.
 
-Buổi 1 dùng JSON giả lập nhỏ cho hai công cụ chỉ đọc, không phụ thuộc crawler. Chưa tạo dữ liệu ở bước khởi tạo này.
+Buổi 1 dự kiến dùng JSON giả lập nhỏ cho hai công cụ chỉ đọc. Catalog nguồn thu thập ở Phase 1 không phải dữ liệu đơn hàng hay tồn kho PickleHub; chưa tạo dữ liệu nghiệp vụ giả lập.
+
+## Pipeline dữ liệu – cài đặt và chạy
+
+Yêu cầu Python 3.11 trở lên. Dependency được pin trong `requirements.txt`: Requests, BeautifulSoup, Pydantic và Pytest. Ví dụ PowerShell, chạy tại thư mục gốc repository:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m scripts.run_pipeline
+```
+
+Lệnh cuối chạy tuần tự: kiểm tra robots/điều khoản → sitemap → extraction → cleaning → kiểm tra danh mục → validation/báo cáo → đối chiếu mẫu HTML. Dùng cache nếu đã tải; mỗi request mạng cách nhau tối thiểu 3 giây, không chạy nhiều crawler đồng thời. Nếu có challenge hoặc hạn chế truy cập, dừng và xử lý nguyên nhân; không tìm cách vượt chặn.
+
+Chạy từng bước hoặc chạy lại offline:
+
+```powershell
+# Khám phá URL; extraction toàn bộ snapshot
+.\.venv\Scripts\python.exe -m scripts.discover_products
+.\.venv\Scripts\python.exe -m scripts.crawl_products
+
+# Chỉ làm sạch và kiểm tra lại, không truy cập website
+.\.venv\Scripts\python.exe -m scripts.clean_products
+.\.venv\Scripts\python.exe -m scripts.validate_data
+.\.venv\Scripts\python.exe -m scripts.review_samples
+
+# Tái lập toàn pipeline từ cache cục bộ; thiếu cache thì báo lỗi
+.\.venv\Scripts\python.exe -m scripts.run_pipeline --offline
+
+# Chủ động tải snapshot mới, chỉ khi cần cập nhật nguồn
+.\.venv\Scripts\python.exe -m scripts.run_pipeline --refresh
+```
+
+Thử một sản phẩm bằng `python -m scripts.crawl_products --url https://vinapickleball.vn/vot-pickleball-gamicy-burning-t700.html` trong môi trường đã cài dependency. Có thể lặp `--url` cho mẫu năm sản phẩm. Lệnh này thay `products_raw.json` bằng snapshot mẫu; chạy lại toàn bộ extraction trước khi tạo báo cáo độ phủ cuối cùng.
+
+Cache và checkpoint nằm trong `data/raw/`, bị Git loại trừ. Khi gián đoạn, chạy lại lệnh cũ để tái sử dụng trang đã tải; extraction sẽ parse lại cache để nhận các sửa lỗi parser. `--offline` cần cache tại máy; clone repository chỉ có processed facts nên không thể tự tái tạo raw offline.
+
+Đọc JSON bằng editor UTF-8 hoặc PowerShell:
+
+```powershell
+$products = Get-Content data/processed/products.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$products.Count
+$products | Select-Object -First 5 name, category, brand, sale_price
+$variants = Get-Content data/processed/product_variants.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$variants | Where-Object product_id -eq $products[0].product_id
+```
+
+Tài liệu: [nguồn và phương pháp](docs/data_sources.md), [từ điển dữ liệu](docs/data_dictionary.md), [báo cáo chất lượng](docs/data_quality_report.md), [đối chiếu mẫu](docs/collection_review.md). Không cần API key để chạy pipeline.
 
 ## Công nghệ và quy tắc phát triển dự kiến
 
@@ -90,7 +140,7 @@ Buổi 1 dùng JSON giả lập nhỏ cho hai công cụ chỉ đọc, không ph
 | Kiểm thử | Pytest, phản hồi LLM giả lập để kiểm thử offline |
 | Quản lý phiên bản | Git; GitHub công khai sau khi hoàn thành Buổi 1 |
 
-Chưa cài đặt dependency hay xác minh kết nối mô hình. Chỉ gọi FIT-AI API khi chủ dự án **cho phép rõ ràng một lần chạy thử trực tiếp**; không gọi API trong phát triển hoặc kiểm thử offline. Khi tích hợp, đọc khóa từ biến môi trường `FITAI_API_KEY`, không hardcode hoặc commit thông tin xác thực và file môi trường cục bộ.
+Dependency cho pipeline đã được khai báo; kết nối mô hình chưa triển khai hay xác minh. Chỉ gọi FIT-AI API khi chủ dự án **cho phép rõ ràng một lần chạy thử trực tiếp**; không gọi API trong phát triển hoặc kiểm thử offline. Khi tích hợp, đọc khóa từ biến môi trường `FITAI_API_KEY`, không hardcode hoặc commit thông tin xác thực và file môi trường cục bộ.
 
 Dùng Codex để hỗ trợ phát triển, gỡ lỗi, tài liệu và chuẩn bị dữ liệu. Dùng Python thông thường cho các tác vụ xác định được như tạo dữ liệu, tra cứu và kiểm tra điều kiện; không dùng LLM thay cho các xử lý này. Kết quả kiểm thử offline và kết quả chạy mô hình trực tiếp phải được ghi nhãn riêng.
 
@@ -108,10 +158,10 @@ Thứ tự chi tiết sau Buổi 1 sẽ theo yêu cầu học phần; đây là 
 
 ## Cấu trúc và trạng thái triển khai
 
-Hiện repository chỉ có `README.md` và `.gitignore`. `.gitignore` loại trừ file môi trường, môi trường ảo, cache Python, file tạm IDE, cache crawler và dữ liệu thô hoặc bản xuất dữ liệu lớn. JSON giả lập nhỏ và `runs/*.txt` vẫn có thể được quản lý phiên bản.
+Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/processed/` cho facts đã chuẩn hóa. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
 
-Chưa có mã nguồn, schema, công cụ tra cứu, dữ liệu giả lập, crawler, tích hợp API, bộ kiểm thử hoặc kết quả chạy. Cấu trúc mã nguồn sẽ được bổ sung khi có chức năng thực tế, tránh thư mục rỗng và module giữ chỗ.
+Đã có schema **sản phẩm/biến thể**, không phải schema intent của Buổi 1. Chưa có công cụ tra đơn/tồn kho, dữ liệu nghiệp vụ giả lập, intent classification, LLM integration, agent loop, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên vẫn phản ánh đúng phần chưa hoàn thành.
 
 ## Tuyên bố độc lập
 
-PickleHub là dự án học thuật với doanh nghiệp giả lập, không phải dịch vụ bán hàng đang vận hành và **không có quan hệ liên kết, đại diện hay bảo trợ với Vina Pickleball**. Website được nêu chỉ là nguồn tham khảo dự kiến; dữ liệu và chính sách giả lập không mô tả hoạt động thực tế của doanh nghiệp đó.
+PickleHub là dự án học thuật với doanh nghiệp giả lập, không phải dịch vụ bán hàng đang vận hành và **không có quan hệ liên kết, đại diện hay bảo trợ với Vina Pickleball**. Website được nêu là nguồn tham khảo sản phẩm; dữ liệu nghiệp vụ và chính sách giả lập không mô tả hoạt động thực tế của doanh nghiệp đó. Bản quyền nội dung nguồn thuộc chủ sở hữu tương ứng.

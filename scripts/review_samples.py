@@ -53,7 +53,7 @@ def main():
         'Parser bảo thủ chỉ lấy bảng/specs có nhãn; source_specifications giữ facts chưa ánh xạ.',
         '- Chưa kiểm thử bằng trình duyệt có JavaScript hoặc xác nhận độc lập với chủ website. '
         'Không xem ma trận kích cỡ là cam kết còn hàng từng lựa chọn.', '',
-    ]) + '\n', encoding='utf-8')
+    ]).rstrip() + '\n', encoding='utf-8')
     print(f'PASS: {len(rows)} category samples matched rendered names and prices')
 
 
