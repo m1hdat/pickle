@@ -248,7 +248,7 @@ def _completion_reason(request, outcomes):
     return 'clarification_required'
 
 
-def _run(message, client, max_steps, max_tools, state):
+def _run(message, client, max_steps, max_tools, state, observer=None):
     try:
         client = client.with_options(max_retries=0)
     except Exception:
@@ -263,6 +263,8 @@ def _run(message, client, max_steps, max_tools, state):
     except Exception:
         event['status'] = 'error'
         return _finish(state, 'model_error', SAFE_REPLY)
+    if observer is not None:
+        observer('classification', request.model_dump())
     direct = _direct_reply(request)
     if direct:
         return _finish(state, _completion_reason(request, []), direct)
@@ -320,6 +322,8 @@ def _run(message, client, max_steps, max_tools, state):
             event['status'] = 'completed' if outcome['ok'] else 'rejected'
             seen_calls[signature] = outcome['code']
             outcomes.append(outcome)
+            if observer is not None:
+                observer('tool_result', {'tool_name': name, 'result': outcome})
             messages.append({'role': 'tool', 'tool_call_id': call['id'],
                              'content': content})
             if code in ('TOOL_ERROR', 'DATA_UNAVAILABLE'):
@@ -330,8 +334,11 @@ def _run(message, client, max_steps, max_tools, state):
             return _finish_with_results(state, 'clarification_required', request, outcomes)
 
 
-def run_agent_detailed(message: str, *, client=None, max_steps=MAX_STEPS, max_tools=MAX_TOOLS) -> dict:
-    """A fresh request with metadata-only traces; caller owns injected clients."""
+def run_agent_detailed(message: str, *, client=None, max_steps=MAX_STEPS, max_tools=MAX_TOOLS, observer=None) -> dict:
+    """Metadata-only trace; optional observer receives validated business evidence.
+
+    Observer consumers own privacy and persistence; no raw model prose is emitted.
+    """
     if not isinstance(message, str) or not message.strip():
         raise ValueError('message must be a non-empty string')
     if type(max_steps) is not int or max_steps < 0:
@@ -348,8 +355,8 @@ def run_agent_detailed(message: str, *, client=None, max_steps=MAX_STEPS, max_to
     try:
         if client is None:
             with create_client() as session:
-                return _run(message, session, max_steps, max_tools, state)
-        return _run(message, client, max_steps, max_tools, state)
+                return _run(message, session, max_steps, max_tools, state, observer)
+        return _run(message, client, max_steps, max_tools, state, observer)
     except Exception:
         return _finish(state, 'model_error', SAFE_REPLY)
 

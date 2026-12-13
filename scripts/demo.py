@@ -15,6 +15,7 @@ from scripts.validate_business_data import catalog_price
 ORDER_ID = 'PH1001'
 REPURCHASE_SKU = 'SKU00390d35ebdb0cd8a4da'
 AVAILABLE_SKU = 'SKUfa2443e21b1ed96be2af'
+LIVE_REQUEST_CEILING = 15
 
 
 def demo_cases():
@@ -42,6 +43,7 @@ def demo_cases():
     if available['quantity'] <= 0 or repurchase['quantity'] != 0:
         raise ValueError('Selected demos no longer represent available/out-of-stock cases')
     order_facts = {'order_id': ORDER_ID, 'status': order['status'], 'total_amount': total,
+                   'expected_delivery': order['expected_delivery'], 'delivered_at': order['delivered_at'],
                    'items': [{'sku': item['sku'], 'quantity': item['quantity'], 'unit_price': item['unit_price']} for item in order['items']]}
     order_args = {'order_id': ORDER_ID, 'phone': phone}
     order_classification = {'intent': 'order_tracking', **order_args}
@@ -136,6 +138,74 @@ def verify_demo(case, outcome):
     return True
 
 
+def live_case(case, max_steps, max_tools):
+    """One attempt, no retries. Keep only structured, validated business evidence."""
+    evidence = {'classification': None, 'tool_results': [], 'failure_code': None}
+    model_requests = 0
+    outcome = None
+
+    def observe(kind, value):
+        if kind == 'classification':
+            evidence['classification'] = deepcopy(value)
+        elif kind == 'tool_result':
+            evidence['tool_results'].append(deepcopy(value))
+
+    try:
+        with intent_classifier.create_client() as session:
+            # Preserve SDK options without capturing headers, bodies or reasoning.
+            def wrap(client):
+                def create(**kwargs):
+                    nonlocal model_requests
+                    if model_requests >= max_steps:
+                        raise RuntimeError('Live request ceiling reached')
+                    model_requests += 1
+                    try:
+                        return client.chat.completions.create(**kwargs)
+                    except Exception as error:
+                        status = getattr(error, 'status_code', None)
+                        evidence['failure_code'] = {401: 'authentication_failed', 403: 'access_denied',
+                                                    429: 'quota_or_rate_limit'}.get(status, 'api_error')
+                        raise
+                return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)),
+                                       with_options=lambda **options: wrap(client.with_options(**options)))
+            outcome = agent.run_agent_detailed(case['question'], client=wrap(session),
+                                               max_steps=max_steps, max_tools=max_tools, observer=observe)
+    except Exception:
+        # Preserve counters even if closing the SDK client fails after inference.
+        if outcome is None:
+            outcome = {'llm_requests': model_requests, 'tool_executions': len(evidence['tool_results']),
+                       'usage': {'prompt_tokens': None, 'completion_tokens': None, 'total_tokens': None, 'reported_requests': 0},
+                       'trace': []}
+        outcome.update({'answer': agent.SAFE_REPLY, 'termination_reason': 'model_error'})
+        outcome['trace'].append({'step': len(outcome['trace']) + 1, 'event': 'termination', 'status': 'stopped',
+                                 'llm_requests': outcome['llm_requests'], 'tool_executions': outcome['tool_executions'],
+                                 'termination_reason': 'model_error'})
+        evidence['failure_code'] = 'client_error'
+    return outcome, evidence
+
+
+def verify_evidence(case, evidence):
+    request = evidence['classification']
+    if request is None:
+        return False
+    intents = {'order_tracking', 'inventory_check'} if case['id'] == '3' else {case['classification']['intent']}
+    if request['intent'] not in intents or any(request[key] != case['classification'][key] for key in ('order_id', 'phone')):
+        return False
+    if [row['tool_name'] for row in evidence['tool_results']] != [name for name, _ in case['plan']]:
+        return False
+    for row in evidence['tool_results']:
+        response = row['result']
+        if not response['ok']:
+            return False
+        data = response['data']
+        expected = case['expected']['order' if row['tool_name'] == 'lookup_order' else 'inventory']
+        if any(data.get(key) != value for key, value in expected.items() if key != 'items'):
+            return False
+        if 'items' in expected and [{key: item[key] for key in ('sku', 'quantity', 'unit_price')} for item in data['items']] != expected['items']:
+            return False
+    return True
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', help='Explicitly use FIT-AI; consumes API budget. No mock fallback.')
@@ -154,16 +224,35 @@ def main(argv=None):
     mode = 'LIVE' if args.live else 'MOCK'
     records = []
     for case in cases:
-        client, sent = (None, []) if args.live else scripted_client(case)
-        outcome = agent.run_agent_detailed(case['question'], client=client, max_steps=args.max_steps, max_tools=args.max_tools)
+        if args.live:
+            remaining = LIVE_REQUEST_CEILING - sum(record['execution']['llm_requests'] for record in records)
+            if remaining <= 0:
+                break
+            started_at = now()
+            outcome, evidence = live_case(case, min(args.max_steps, agent.MAX_STEPS, remaining), min(args.max_tools, agent.MAX_TOOLS))
+            verified = verify_demo(case, outcome) and verify_evidence(case, evidence)
+        else:
+            client, sent = scripted_client(case)
+            outcome = agent.run_agent_detailed(case['question'], client=client, max_steps=args.max_steps, max_tools=args.max_tools)
+            verified = verify_demo(case, outcome)
         records.append({'case': case['id'], 'mode': mode, 'question': case['question'],
-                        'expected_local_facts': case['expected'], 'verified': verify_demo(case, outcome),
+                        'expected_local_facts': case['expected'], 'verified': verified,
                         'execution': outcome, 'character_audit': None if args.live else character_audit(sent)})
+        if args.live:
+            records[-1].update({'started_at': started_at, 'finished_at': now(), **evidence})
+            # The first required case is the compatibility check; never re-run or fall back.
+            if not verified:
+                break
     report = {'mode': mode, 'evaluation': 'live_model_execution' if args.live else 'deterministic_mock_integration',
-              'configured_model': agent.MODEL, 'budgets': {'max_llm_requests': args.max_steps, 'max_tool_executions': args.max_tools},
+              'configured_model': agent.MODEL,
+              'budgets': {'max_llm_requests': min(args.max_steps, agent.MAX_STEPS) if args.live else args.max_steps,
+                          'max_tool_executions': min(args.max_tools, agent.MAX_TOOLS) if args.live else args.max_tools},
               'usage_source': 'SDK reported when available' if args.live else 'not measured; model is mocked', 'cases': records}
     if args.live:
         report['executed_at'] = now()
+        report['overall_request_ceiling'] = LIVE_REQUEST_CEILING
+        report['requested_cases'] = [case['id'] for case in cases]
+        report['not_executed_cases'] = [case['id'] for case in cases if case['id'] not in {record['case'] for record in records}]
         attempted = [record for record in records if record['execution']['llm_requests'] > 0]
         if attempted:
             # The reserved file receives only attempted live executions, including labelled failures.
@@ -174,7 +263,7 @@ def main(argv=None):
     else:
         write_json(ROOT / '.cache/demo_mock.json', report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if all(record['verified'] for record in records) else 1
+    return 0 if len(records) == len(cases) and all(record['verified'] for record in records) else 1
 
 
 if __name__ == '__main__':

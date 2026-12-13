@@ -91,3 +91,140 @@ def test_demo_verification_rejects_fabricated_business_values():
     assert demo.verify_demo(case, result)
     result['answer'] = result['answer'].replace('700.000', '1')
     assert not demo.verify_demo(case, result)
+
+
+@pytest.fixture
+def fake_live_environment(tmp_path, monkeypatch):
+    # Test-only directory and client. Never writes canonical runs/buoi1.txt.
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    monkeypatch.setenv('FITAI_API_KEY', 'offline-test-placeholder')
+    return tmp_path
+
+
+def test_live_runner_collects_validated_evidence_without_raw_model_prose(fake_live_environment, monkeypatch, capsys):
+    from contextlib import contextmanager
+    cases = iter(demo.demo_cases())
+
+    @contextmanager
+    def session():
+        client, _ = demo.scripted_client(next(cases))
+        yield client
+
+    monkeypatch.setattr(demo.intent_classifier, 'create_client', session)
+    assert demo.main(['--live']) == 0
+    report = read_json(fake_live_environment / 'runs/buoi1.txt')
+    assert report['overall_request_ceiling'] == 15
+    assert report['not_executed_cases'] == []
+    assert sum(row['execution']['llm_requests'] for row in report['cases']) == 10
+    for row in report['cases']:
+        assert row['classification'] and row['tool_results'] and row['verified']
+        assert row['started_at'] and row['finished_at']
+        assert 'reasoning' not in row and 'headers' not in row
+    assert 'offline-test-placeholder' not in (fake_live_environment / 'runs/buoi1.txt').read_text(encoding='utf-8')
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize('status', [401, 429])
+def test_live_runner_stops_after_first_api_failure_without_retry(fake_live_environment, monkeypatch, capsys, status):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    requests = []
+
+    class Failure(Exception):
+        status_code = status
+
+    def create(**kwargs):
+        requests.append(kwargs)
+        raise Failure('Sensitive upstream text must not be persisted')
+
+    @contextmanager
+    def session():
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        client.with_options = lambda **options: client
+        yield client
+
+    monkeypatch.setattr(demo.intent_classifier, 'create_client', session)
+    assert demo.main(['--live']) == 1
+    report = read_json(fake_live_environment / 'runs/buoi1.txt')
+    assert len(requests) == len(report['cases']) == 1
+    assert report['not_executed_cases'] == ['2', '3']
+    row = report['cases'][0]
+    assert row['execution']['termination_reason'] == 'model_error' and not row['verified']
+    assert row['failure_code'] == ('authentication_failed' if status == 401 else 'quota_or_rate_limit')
+    assert 'Sensitive upstream' not in (fake_live_environment / 'runs/buoi1.txt').read_text(encoding='utf-8')
+    capsys.readouterr()
+
+
+def test_live_runner_enforces_remaining_overall_budget(fake_live_environment, monkeypatch, capsys):
+    limits = []
+
+    def execute(case, steps, tools):
+        limits.append((steps, tools))
+        return {'llm_requests': steps}, {}
+
+    monkeypatch.setattr(demo, 'live_case', execute)
+    monkeypatch.setattr(demo, 'verify_demo', lambda *args: True)
+    monkeypatch.setattr(demo, 'verify_evidence', lambda *args: True)
+    assert demo.main(['--live', '--max-steps', '999', '--max-tools', '999']) == 0
+    report = read_json(fake_live_environment / 'runs/buoi1.txt')
+    assert limits == [(6, 6), (6, 6), (3, 6)]
+    assert sum(row['execution']['llm_requests'] for row in report['cases']) == 15
+    capsys.readouterr()
+
+
+def test_live_runner_does_not_retry_failed_compatibility_case(fake_live_environment, monkeypatch, capsys):
+    from contextlib import contextmanager
+    sessions = []
+
+    @contextmanager
+    def session():
+        sessions.append(True)
+        client, _ = demo.scripted_client(demo.demo_cases()[0])
+        yield client
+
+    monkeypatch.setattr(demo.intent_classifier, 'create_client', session)
+    assert demo.main(['--live', '--max-steps', '1']) == 1
+    report = read_json(fake_live_environment / 'runs/buoi1.txt')
+    assert len(sessions) == 1 and report['not_executed_cases'] == ['2', '3']
+    assert report['cases'][0]['execution']['termination_reason'] == 'step_budget_exceeded'
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize('field', ['intent', 'quantity', 'delivered_at'])
+def test_evidence_verification_rejects_incorrect_classification_or_business_facts(monkeypatch, field):
+    from contextlib import contextmanager
+    case = demo.demo_cases()[0]
+
+    @contextmanager
+    def session():
+        client, _ = demo.scripted_client(case)
+        yield client
+
+    monkeypatch.setattr(demo.intent_classifier, 'create_client', session)
+    outcome, evidence = demo.live_case(case, 6, 6)
+    assert demo.verify_demo(case, outcome) and demo.verify_evidence(case, evidence)
+    if field == 'intent':
+        evidence['classification']['intent'] = 'unknown'
+    elif field == 'quantity':
+        evidence['tool_results'][0]['result']['data']['items'][0]['quantity'] += 1
+    else:
+        evidence['tool_results'][0]['result']['data']['delivered_at'] = '1900-01-01'
+    assert not demo.verify_evidence(case, evidence)
+
+
+def test_live_client_close_failure_preserves_request_counts(monkeypatch):
+    from contextlib import contextmanager
+    case = demo.demo_cases()[0]
+
+    @contextmanager
+    def session():
+        client, _ = demo.scripted_client(case)
+        yield client
+        raise RuntimeError('Sensitive close failure')
+
+    monkeypatch.setattr(demo.intent_classifier, 'create_client', session)
+    outcome, evidence = demo.live_case(case, 6, 6)
+    assert outcome['termination_reason'] == 'model_error'
+    assert outcome['llm_requests'] == 3 and outcome['tool_executions'] == 1
+    assert evidence['failure_code'] == 'client_error'
+    assert 'Sensitive' not in str(outcome) + str(evidence)
