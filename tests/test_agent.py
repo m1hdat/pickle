@@ -76,7 +76,7 @@ def test_classification_counts_towards_hard_limit():
     assert len(sent) == 1
 
 
-@pytest.mark.parametrize('steps', [0, -1, True, 1.5])
+@pytest.mark.parametrize('steps', ['6', -1, True, 1.5])
 def test_invalid_budget_does_not_contact_model(steps):
     client, sent = mock_client()
     with pytest.raises(ValueError):
@@ -114,7 +114,7 @@ def test_sequential_order_to_inventory_using_purchased_sku(shop):
                               completion(calls=[tool_call('stock', 'check_inventory', {'sku': sku})]), completion('Xong.'))
     answer = agent.run_agent('Tra PH1001, sđt 0000000001 và xem còn hàng để mua lại không', client=client)
     assert '400.000 VND' in answer and 'hết hàng' in answer and sku in answer
-    assert len(sent) == agent.MAX_STEPS == 4
+    assert len(sent) == 4 <= agent.MAX_STEPS
     assert [m['role'] for m in sent[-1]['messages']] == ['system', 'user', 'assistant', 'tool', 'assistant', 'tool']
     assert [m['tool_call_id'] for m in sent[-1]['messages'] if m['role'] == 'tool'] == ['order', 'stock']
 
@@ -196,11 +196,11 @@ def test_model_cannot_guess_existing_but_unmentioned_sku(shop):
     assert 'xác nhận SKU' in answer
 
 
-def test_hard_limit_bounds_repeated_calls_without_advanced_loop_detection(shop):
+def test_repeated_call_stops_before_hard_limit(shop):
     repeated = [completion(calls=[tool_call(f'repeat_{index}', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]) for index in range(3)]
     client, sent = mock_client(classification(), *repeated)
-    answer = agent.run_agent('Vợt kiểm thử màu đen', client=client)
-    assert len(sent) == 4 and agent.LIMIT_REPLY in answer
+    answer = agent.run_agent('Vợt kiểm thử màu đen', client=client, max_steps=4)
+    assert len(sent) == 3 and agent.REPEAT_REPLY in answer
     assert 'hết hàng' in answer
 
 
@@ -280,3 +280,305 @@ def test_local_data_smoke_and_no_dataset_modifications():
     finally:
         _load_data.cache_clear()
     assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths} == before
+
+
+@pytest.mark.parametrize('budget', [0, 1, 2])
+def test_tool_budget_checks_each_batch_member_before_dispatch(shop, monkeypatch, budget):
+    rows, _ = shop
+    first, second = [row['sku'] for row in rows['product_variants']]
+    calls = [tool_call('a', 'check_inventory', {'sku': first}), tool_call('b', 'check_inventory', {'sku': second}),
+             tool_call('c', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]
+    execute = MagicMock(wraps=agent.execute_tool)
+    monkeypatch.setattr(agent, 'execute_tool', execute)
+    client, sent = mock_client(classification(), completion(calls=calls), completion('Không được gọi sau khi dừng'))
+    answer = agent.run_agent(f'Kiểm tra {first} và {second}', client=client, max_tools=budget)
+    assert agent.TOOL_LIMIT_REPLY in answer
+    assert execute.call_count == budget and len(sent) == (0 if budget == 0 else 2)
+
+
+def test_model_budget_does_not_make_extra_call_for_final_prose(shop):
+    client, sent = mock_client(classification(), completion(calls=[tool_call('stock', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]),
+                              completion('Không được gọi sau khi dừng'))
+    answer = agent.run_agent('Vợt kiểm thử màu đen', client=client, max_steps=2)
+    assert agent.LIMIT_REPLY in answer and 'hết hàng' in answer and len(sent) == 2
+
+
+def test_equivalent_validated_arguments_prevent_redundant_execution(shop, monkeypatch):
+    execute = MagicMock(wraps=agent.execute_tool)
+    monkeypatch.setattr(agent, 'execute_tool', execute)
+    client, sent = mock_client(classification(),
+                              completion(calls=[tool_call('one', 'check_inventory', {'product_name': ' Vợt kiểm thử ', 'color': 'ĐEN', 'thickness_mm': 16})]),
+                              completion(calls=[tool_call('two', 'check_inventory', {'thickness_mm': 16.0, 'size': None, 'color': 'den', 'product_name': 'vot kiem thu', 'sku': None})]),
+                              completion('Không được gọi'))
+    answer = agent.run_agent('Vợt kiểm thử màu đen 16mm', client=client)
+    assert agent.REPEAT_REPLY in answer and execute.call_count == 1 and len(sent) == 3
+
+
+def test_alternating_loop_stops_on_first_repeated_member(shop, monkeypatch):
+    rows, _ = shop
+    first, second = [v['sku'] for v in rows['product_variants']]
+    execute = MagicMock(wraps=agent.execute_tool)
+    monkeypatch.setattr(agent, 'execute_tool', execute)
+    turns = [completion(calls=[tool_call(str(index), 'check_inventory', {'sku': sku})]) for index, sku in enumerate([first, second, first, second])]
+    client, sent = mock_client(classification(), *turns)
+    answer = agent.run_agent(f'Kiểm tra {first} và {second}', client=client)
+    assert agent.REPEAT_REPLY in answer and execute.call_count == 2 and len(sent) == 4
+
+
+def test_meaningfully_different_arguments_are_not_loops(shop):
+    client, sent = mock_client(classification(),
+                              completion(calls=[tool_call('black', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]),
+                              completion(calls=[tool_call('white', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'trắng'})]), completion('Xong'))
+    answer = agent.run_agent('Kiểm tra màu đen và trắng của vợt kiểm thử', client=client)
+    assert agent.REPEAT_REPLY not in answer and 'còn 8' in answer and len(sent) == 4
+
+
+def test_repeated_invalid_arguments_do_not_repeat_failed_dispatch(shop):
+    client, sent = mock_client(classification(),
+                              completion(calls=[tool_call('bad', 'check_inventory', {'product_name': 'Vợt', 'debug': True})]),
+                              completion(calls=[tool_call('again', 'check_inventory', {'debug': True, 'product_name': 'Vợt'})]), completion('Không được gọi'))
+    answer = agent.run_agent('Kiểm tra vợt', client=client)
+    assert agent.REPEAT_REPLY in answer and len(sent) == 3
+
+
+def test_detailed_completion_has_exact_counts_and_metadata_only_trace(shop):
+    client, sent = mock_client(classification(), completion(calls=[tool_call('one', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]), completion('Xong'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    assert outcome['termination_reason'] == 'completed'
+    assert outcome['llm_requests'] == len(sent) == 3 and outcome['tool_executions'] == 1
+    assert [entry['event'] for entry in outcome['trace']] == ['model', 'model', 'tool', 'model', 'termination']
+    assert [entry['step'] for entry in outcome['trace']] == list(range(1, 6))
+    assert outcome['trace'][-1]['termination_reason'] == 'completed'
+    assert outcome['usage'] == {'prompt_tokens': None, 'completion_tokens': None, 'total_tokens': None, 'reported_requests': 0}
+
+
+def test_actual_reported_usage_includes_classification_and_failed_json():
+    classified = classification()
+    classified.usage = SimpleNamespace(prompt_tokens=20, completion_tokens=5, total_tokens=25)
+    final = completion('Cần SKU nào?')
+    final.usage = {'prompt_tokens': 30, 'completion_tokens': 8, 'total_tokens': 38,
+                   'hidden_reasoning': 'never store this text'}
+    client, _ = mock_client(classified, final)
+    outcome = agent.run_agent_detailed('Shop còn vợt không?', client=client)
+    assert outcome['termination_reason'] == 'clarification_required'
+    assert outcome['usage'] == {'prompt_tokens': 50, 'completion_tokens': 13, 'total_tokens': 63, 'reported_requests': 2}
+    assert 'hidden_reasoning' not in json.dumps(outcome['trace'])
+    bad = completion('not JSON')
+    bad.usage = SimpleNamespace(prompt_tokens=10, completion_tokens=2, total_tokens=12)
+    client, sent = mock_client(bad)
+    outcome = agent.run_agent_detailed('Shop còn vợt không?', client=client)
+    assert outcome['termination_reason'] == 'model_error' and len(sent) == outcome['llm_requests'] == 1
+    assert outcome['usage']['total_tokens'] == 12 and outcome['usage']['reported_requests'] == 1
+
+
+def test_partial_and_invalid_usage_is_not_fabricated():
+    classified = classification('unknown')
+    classified.usage = {'prompt_tokens': 12, 'completion_tokens': '5', 'total_tokens': -2}
+    client, _ = mock_client(classified)
+    outcome = agent.run_agent_detailed('Chào shop', client=client)
+    assert outcome['usage'] == {'prompt_tokens': 12, 'completion_tokens': None, 'total_tokens': None, 'reported_requests': 1}
+
+
+@pytest.mark.parametrize('max_steps,max_tools,reason', [(0, 6, 'step_budget_exceeded'), (6, 0, 'tool_budget_exceeded')])
+def test_zero_budgets_stop_before_any_model_operation(max_steps, max_tools, reason):
+    client, sent = mock_client()
+    outcome = agent.run_agent_detailed('Tra vợt', client=client, max_steps=max_steps, max_tools=max_tools)
+    assert outcome['termination_reason'] == reason
+    assert outcome['llm_requests'] == outcome['tool_executions'] == len(sent) == 0
+    client.with_options.assert_not_called()
+
+
+def test_detailed_repeated_call_has_no_second_dispatch(shop, monkeypatch):
+    execute = MagicMock(wraps=agent.execute_tool)
+    monkeypatch.setattr(agent, 'execute_tool', execute)
+    first = {'product_name': 'Vợt kiểm thử', 'color': 'Đen'}
+    second = {'color': 'den', 'product_name': 'vot kiem thu', 'sku': None, 'size': None, 'thickness_mm': None}
+    client, sent = mock_client(classification(), completion(calls=[tool_call('a', 'check_inventory', first)]),
+                              completion(calls=[tool_call('b', 'check_inventory', second)]), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    assert outcome['termination_reason'] == 'repeated_tool_call'
+    assert outcome['llm_requests'] == len(sent) == 3 and outcome['tool_executions'] == execute.call_count == 1
+    blocked = outcome['trace'][-2]
+    assert blocked['status'] == 'blocked' and blocked['previous_result_code'] == 'OUT_OF_STOCK'
+
+
+def test_order_arguments_normalization_and_repeated_failure_are_detected(shop):
+    client, sent = mock_client(classification('order_tracking', 'PH1001', '0000000002'),
+                              completion(calls=[tool_call('wrong', 'lookup_order', {'order_id': 'PH1001', 'phone': '0000000002'})]),
+                              completion(calls=[tool_call('wrong2', 'lookup_order', {'phone': '0000-000-002', 'order_id': ' ph1001 '})]), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Tra PH1001, số 0000000002', client=client)
+    assert outcome['termination_reason'] == 'repeated_tool_call' and outcome['tool_executions'] == 1 and len(sent) == 3
+    assert outcome['trace'][-2]['previous_result_code'] == 'ORDER_VERIFICATION_FAILED'
+
+
+def test_detailed_alternating_loop_and_legitimate_different_arguments(shop):
+    rows, _ = shop
+    first, second = [v['sku'] for v in rows['product_variants']]
+    turns = [completion(calls=[tool_call(str(index), 'check_inventory', {'sku': sku})]) for index, sku in enumerate([first, second, first, second])]
+    client, sent = mock_client(classification(), *turns)
+    outcome = agent.run_agent_detailed(f'Kiểm tra {first} và {second}', client=client)
+    assert outcome['termination_reason'] == 'repeated_tool_call'
+    assert outcome['llm_requests'] == len(sent) == 4 and outcome['tool_executions'] == 2
+    client, sent = mock_client(classification(), turns[0], turns[1], completion('Xong'))
+    outcome = agent.run_agent_detailed(f'Kiểm tra {first} và {second}', client=client)
+    assert outcome['termination_reason'] == 'completed'
+    assert outcome['llm_requests'] == len(sent) == 4 and outcome['tool_executions'] == 2
+
+
+def test_exact_tool_budget_stops_before_an_extra_final_model_request(shop):
+    client, sent = mock_client(classification(), completion(calls=[tool_call('one', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client, max_tools=1)
+    assert outcome['termination_reason'] == 'tool_budget_exceeded'
+    assert outcome['llm_requests'] == len(sent) == 2 and outcome['tool_executions'] == 1
+
+
+@pytest.mark.parametrize('batch_size,budget,reason', [(2, 1, 'tool_budget_exceeded'), (2, 2, 'tool_budget_exceeded'), (2, 3, 'completed')])
+def test_batch_counts_and_completion_boundaries(shop, batch_size, budget, reason):
+    rows, _ = shop
+    skus = [v['sku'] for v in rows['product_variants']]
+    client, sent = mock_client(classification(), completion(calls=[tool_call(str(i), 'check_inventory', {'sku': skus[i]}) for i in range(batch_size)]), completion('Xong'))
+    outcome = agent.run_agent_detailed('Kiểm tra ' + ' và '.join(skus), client=client, max_tools=budget)
+    assert outcome['termination_reason'] == reason
+    assert outcome['tool_executions'] == min(budget, batch_size)
+    assert outcome['llm_requests'] == len(sent) == (3 if reason == 'completed' else 2)
+
+
+def test_step_budget_and_completion_at_exact_model_limit(shop):
+    tool = completion(calls=[tool_call('one', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})])
+    client, sent = mock_client(classification(), tool, completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client, max_steps=2)
+    assert outcome['termination_reason'] == 'step_budget_exceeded' and outcome['llm_requests'] == len(sent) == 2
+    assert outcome['tool_executions'] == 1
+    client, sent = mock_client(classification(), tool, completion('Xong'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client, max_steps=3)
+    assert outcome['termination_reason'] == 'completed' and outcome['llm_requests'] == len(sent) == 3
+
+
+@pytest.mark.parametrize('kind,expected', [('model', 'model_error'), ('tool', 'tool_error'), ('envelope', 'invalid_tool_call')])
+def test_failure_reasons_stop_without_followup_requests(shop, monkeypatch, kind, expected):
+    calls = [tool_call('one', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]
+    if kind == 'envelope': calls[0].id = ''
+    if kind == 'tool': monkeypatch.setattr(agent, 'execute_tool', MagicMock(side_effect=RuntimeError('sensitive internal detail')))
+    second = completion('truncated', finish_reason='length') if kind == 'model' else completion(calls=calls)
+    client, sent = mock_client(classification(), second, completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    assert outcome['termination_reason'] == expected and outcome['llm_requests'] == len(sent) == 2
+    assert outcome['tool_executions'] == (1 if kind == 'tool' else 0)
+    assert 'sensitive' not in json.dumps(outcome, ensure_ascii=False)
+
+
+def test_registry_tool_error_result_is_terminal(shop, monkeypatch):
+    monkeypatch.setattr(agent, 'execute_tool', MagicMock(return_value={'ok': False, 'code': 'TOOL_ERROR', 'data': None, 'hint': 'ignored'}))
+    client, sent = mock_client(classification(), completion(calls=[tool_call('one', 'check_inventory', {'product_name': 'Vợt kiểm thử'})]), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử', client=client)
+    assert outcome['termination_reason'] == 'tool_error' and len(sent) == 2 and outcome['tool_executions'] == 1
+
+
+def test_invalid_tool_then_final_response_has_explicit_reason():
+    client, sent = mock_client(classification(), completion(calls=[tool_call('one', 'unsafe_0000000001', {'phone': '0000000001'})]), completion('Xong'))
+    outcome = agent.run_agent_detailed('Kiểm tra vợt', client=client)
+    assert outcome['termination_reason'] == 'invalid_tool_call' and outcome['tool_executions'] == 1 and len(sent) == 3
+    assert 'unsafe_0000000001' not in json.dumps(outcome['trace'])
+
+
+def test_trace_privacy_on_order_lookup_and_errors(shop):
+    message = 'Tra PH1001, phone 0000000001. private-key-in-user-text'
+    client, _ = mock_client(classification('order_tracking', 'PH1001', '0000000001'),
+                           completion(calls=[tool_call('customer_0000000001', 'lookup_order', {'order_id': 'PH1001', 'phone': '0000000001'})]), completion('Xong'))
+    outcome = agent.run_agent_detailed(message, client=client)
+    encoded = json.dumps(outcome['trace'], ensure_ascii=False)
+    for forbidden in ('0000000001', 'PH1001', 'Nguyễn Minh An', 'private-key', 'arguments', 'content', 'tool_call_id'):
+        assert forbidden not in encoded
+    allowed = {'step', 'event', 'status', 'llm_requests', 'tool_executions', 'phase', 'tool_name', 'result_code', 'previous_result_code', 'termination_reason', 'usage'}
+    assert all(set(entry) <= allowed for entry in outcome['trace'])
+
+
+def test_trace_and_loop_memory_are_request_local(shop):
+    turns = [classification(), completion(calls=[tool_call('same_id', 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': 'đen'})]), completion('Xong')]
+    client, _ = mock_client(*turns, *turns)
+    first = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    second = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    assert first['termination_reason'] == second['termination_reason'] == 'completed'
+    assert first['llm_requests'] == second['llm_requests'] == 3
+    assert first['trace'] is not second['trace'] and second['trace'][0]['step'] == 1
+
+
+def test_missing_info_and_ambiguous_results_have_clarification_reason(shop):
+    client, sent = mock_client(classification('order_tracking', 'PH1001'))
+    outcome = agent.run_agent_detailed('Tra PH1001', client=client)
+    assert outcome['termination_reason'] == 'clarification_required' and outcome['tool_executions'] == 0 and len(sent) == 1
+    client, sent = mock_client(classification(), completion(calls=[tool_call('choices', 'check_inventory', {'product_name': 'Vợt kiểm thử'})]), completion('Xong'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử', client=client)
+    assert outcome['termination_reason'] == 'clarification_required' and outcome['tool_executions'] == 1 and len(sent) == 3
+
+
+def test_duplicate_signatures_in_one_batch_stop_before_second_dispatch(shop):
+    call = {'product_name': 'Vợt kiểm thử', 'color': 'đen'}
+    client, sent = mock_client(classification(), completion(calls=[tool_call('one', 'check_inventory', call), tool_call('two', 'check_inventory', call)]), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử màu đen', client=client)
+    assert outcome['termination_reason'] == 'repeated_tool_call' and outcome['tool_executions'] == 1 and len(sent) == 2
+
+
+def test_repeated_malformed_arguments_are_not_retried(shop):
+    client, sent = mock_client(classification(), completion(calls=[tool_call('bad', 'check_inventory', '{bad')]),
+                              completion(calls=[tool_call('bad2', 'check_inventory', '  {bad  ')]), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Vợt kiểm thử', client=client)
+    assert outcome['termination_reason'] == 'repeated_tool_call' and outcome['tool_executions'] == 1 and len(sent) == 3
+    assert outcome['trace'][-2]['previous_result_code'] == 'INVALID_ARGUMENTS'
+
+
+@pytest.mark.parametrize('budget', [-1, True, 1.5, '6'])
+def test_invalid_tool_budget_is_configuration_error_before_requests(budget):
+    client, sent = mock_client()
+    with pytest.raises(ValueError):
+        agent.run_agent_detailed('Tra vợt', client=client, max_tools=budget)
+    assert sent == []
+
+
+def test_failed_classification_request_counts_once_and_does_not_retry():
+    client, sent = mock_client(OpenAIError('private upstream response'))
+    outcome = agent.run_agent_detailed('Tra vợt', client=client)
+    assert outcome['termination_reason'] == 'model_error'
+    assert outcome['llm_requests'] == len(sent) == 1 and outcome['tool_executions'] == 0
+    assert outcome['usage']['total_tokens'] is None
+
+
+def test_missing_credentials_do_not_count_as_an_api_request(monkeypatch):
+    monkeypatch.delenv('FITAI_API_KEY', raising=False)
+    outcome = agent.run_agent_detailed('Tra vợt')
+    assert outcome['termination_reason'] == 'model_error'
+    assert outcome['llm_requests'] == outcome['tool_executions'] == 0
+
+
+def test_default_model_budget_is_enforced_at_six_attempts(shop):
+    colors = ['đen', 'trắng', 'xanh', 'đỏ', 'vàng']
+    turns = [completion(calls=[tool_call(str(index), 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': color})]) for index, color in enumerate(colors)]
+    client, sent = mock_client(classification(), *turns, completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Kiểm tra các màu của vợt kiểm thử', client=client)
+    assert outcome['termination_reason'] == 'step_budget_exceeded'
+    assert outcome['llm_requests'] == len(sent) == 6 and outcome['tool_executions'] == 5
+
+
+def test_default_tool_budget_is_enforced_inside_large_batch(shop):
+    colors = ['đen', 'trắng', 'xanh', 'đỏ', 'vàng', 'tím', 'nâu']
+    calls = [tool_call(str(index), 'check_inventory', {'product_name': 'Vợt kiểm thử', 'color': color}) for index, color in enumerate(colors)]
+    client, sent = mock_client(classification(), completion(calls=calls), completion('Không được gọi'))
+    outcome = agent.run_agent_detailed('Kiểm tra các màu của vợt kiểm thử', client=client)
+    assert outcome['termination_reason'] == 'tool_budget_exceeded'
+    assert outcome['tool_executions'] == 6 and outcome['llm_requests'] == len(sent) == 2
+
+
+def test_new_order_evidence_allows_previously_ungrounded_sku_call(shop):
+    rows, _ = shop
+    sku = rows['product_variants'][0]['sku']
+    stock = {'sku': sku}
+    client, sent = mock_client(classification('order_tracking', 'PH1001', '0000000001'),
+                              completion(calls=[tool_call('unproven', 'check_inventory', stock)]),
+                              completion(calls=[tool_call('order', 'lookup_order', {'order_id': 'PH1001', 'phone': '0000000001'})]),
+                              completion(calls=[tool_call('proven', 'check_inventory', stock)]), completion('Xong'))
+    outcome = agent.run_agent_detailed('Tra PH1001, phone 0000000001 rồi kiểm tra hàng đã mua', client=client)
+    assert outcome['termination_reason'] == 'completed'
+    assert outcome['llm_requests'] == len(sent) == 5 and outcome['tool_executions'] == 3
+    tool_events = [entry for entry in outcome['trace'] if entry['event'] == 'tool']
+    assert tool_events[-1]['result_code'] == 'OUT_OF_STOCK'
+    assert tool_events[-1]['previous_result_code'] == 'SKU_CONFIRMATION_REQUIRED'

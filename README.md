@@ -2,11 +2,11 @@
 
 PickleHub là dự án học phần Agent Engineering, hướng đến xây dựng trợ lý hỗ trợ khách hàng bằng tiếng Việt cho một doanh nghiệp bán lẻ pickleball giả lập tại Việt Nam. Tên repository dự kiến: `picklehub-helpdesk-agent`.
 
-**Trạng thái hiện tại:** đã có catalog, dữ liệu nghiệp vụ, classifier, hai tool chỉ đọc và agent loop tối giản (Task 4.1), được kiểm thử offline bằng model giả lập. Xem [báo cáo chất lượng](docs/data_quality_report.md). Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa chạy live FIT-AI/Qwen.
+**Trạng thái hiện tại:** đã có catalog, dữ liệu nghiệp vụ, classifier, hai tool chỉ đọc và agent loop với execution safety (Task 4.2), được kiểm thử offline bằng model giả lập. Xem [báo cáo chất lượng](docs/data_quality_report.md). Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa chạy live FIT-AI/Qwen.
 
-**Mốc hoàn thành dữ liệu:** đã hoàn tất thu thập, chuẩn hóa và chuẩn bị năm dataset cho ứng dụng: sản phẩm, biến thể, tồn kho giả lập, khách hàng hư cấu và đơn hàng giả lập. Đã kiểm tra quan hệ dữ liệu, khả năng sinh lại cùng kết quả và hoàn thành hai công cụ chỉ đọc. Task 4.1 đã nối các thành phần bằng harness Python; chưa có phát hiện vòng lặp nâng cao.
+**Mốc hoàn thành dữ liệu:** đã hoàn tất thu thập, chuẩn hóa và chuẩn bị năm dataset cho ứng dụng: sản phẩm, biến thể, tồn kho giả lập, khách hàng hư cấu và đơn hàng giả lập. Đã kiểm tra quan hệ dữ liệu, khả năng sinh lại cùng kết quả và hoàn thành hai công cụ chỉ đọc. Harness Python đã có budget độc lập, phát hiện tool call lặp và trace metadata theo từng request.
 
-Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **253 test offline pass**. Validation dữ liệu có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
+Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **293 test offline pass**. Validation dữ liệu có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
 
 ## Doanh nghiệp và bài toán
 
@@ -41,7 +41,7 @@ Tên sản phẩm và mã đơn trong ví dụ chỉ minh họa cách khách hà
 - [x] Triển khai `lookup_order(order_id, phone)` chỉ đọc từ JSON, tự kiểm tra khách sở hữu đơn và giữ giá mua lịch sử.
 - [x] Triển khai `check_inventory(sku, product_name, color, size, thickness_mm)` chỉ đọc, dùng tồn kho giả lập và yêu cầu làm rõ khi còn nhiều lựa chọn.
 - [x] Task 4.1: loop stateless, giới hạn cứng tổng số request, validated tool calling tuần tự/batch và test offline thứ tự message/tool_call_id.
-- [ ] Triển khai agent loop có giới hạn bước và phát hiện vòng lặp, dựa trên ví dụ học phần `s1_03` và `s1_04`.
+- [x] Task 4.2: budget LLM/tool độc lập, phát hiện call lặp/chu kỳ, termination reasons và trace không chứa dữ liệu khách. Chưa đối chiếu chi tiết với `s1_03`/`s1_04` vì không tìm thấy file ví dụ.
 - [ ] Chạy ba câu hỏi mẫu, lưu đầu ra thực tế vào `runs/buoi1.txt`.
 - [ ] Công bố dự án hoàn chỉnh trên repository GitHub công khai.
 
@@ -60,19 +60,25 @@ Kết quả có `ok`, `code`, `data`, `hint`. Sai phone và đơn không tồn t
 
 Giá tồn kho dùng chính sách giá SKU → giá cha hiện có; thiếu giá vẫn null. Độ dày dùng giá trị SKU, fallback duy nhất sang thông số số đã chuẩn hóa của sản phẩm cha, không suy từ tên/mô tả. Dữ liệu được validate và cache một lần mỗi process, chỉ trả các trường được chọn; cần khởi động lại process sau khi thay JSON. Các label nguồn vẫn là dữ liệu không đáng tin, không phải chỉ dẫn hoặc quyền thực hiện hành động.
 
-## Agent loop Task 4.1 và mục tiêu Buổi 1
+## Agent loop và execution safety – Task 4.1/4.2
 
-`run_agent(message, client=mock_client, max_steps=4)` trong `scripts/agent.py` nhận tin nhắn gốc, tái sử dụng classifier đúng một lần rồi cung cấp tool definitions cần thiết cho model. Python điều phối; tool chỉ được chạy qua registry. Mỗi batch có một assistant message khai báo toàn bộ calls, sau đó một tool message cho mỗi call với đúng ID, rồi mới tới lượt model tiếp theo. Client có thể inject; không cần API key cho mock. Import module không gọi API.
+`run_agent(message, client=mock_client, max_steps=6, max_tools=6)` trong `scripts/agent.py` giữ API trả chuỗi tiếng Việt; `run_agent_detailed(...)` trả thêm termination reason, counters, usage và trace. Harness nhận tin nhắn gốc, tái sử dụng classifier đúng một lần rồi cung cấp tool definitions cần thiết cho model. Tool chỉ chạy qua registry. Mỗi batch có một assistant message khai báo calls, sau đó một tool message/call với đúng ID, rồi mới đến model tiếp theo. Nếu dừng giữa batch, không gửi history chưa đủ tool replies sang model. Client có thể inject; không cần API key cho mock. Import module không gọi API.
 
-Giới hạn mặc định **4 request model tổng cộng, tính cả classification**; output classification tối đa 128 token, các lượt chọn tool/tổng kết tối đa 512 token, SDK không retry. Thiếu mã đơn/phone hoặc intent ngoài phạm vi hai tool được trả lời trực tiếp bằng Python để tránh lượt routing thừa. Không giữ hội thoại giữa các yêu cầu độc lập. Kết quả tra cứu chỉ được dựng từ fields của tool bằng Python, không dùng văn xuôi tự do của model để công bố giá, tồn kho, trạng thái hoặc hành động thành công. Tin nhắn/tool result là dữ liệu, không cấp quyền thực hiện hành động.
+Mặc định tối đa **6 request LLM** (kể cả classification và request lỗi) và **6 lượt xử lý tool call**. Kiểm tra giới hạn trước mỗi operation; từng thành viên batch tính riêng. Tool bị từ chối arguments/quyền cũng tiêu thụ một lượt dispatch; call lặp/bị chặn trước dispatch không tăng counter. Budget bằng 0 dừng trước mọi model/tool call; kiểu sai hoặc số âm là lỗi cấu hình `ValueError` trước execution. Không thêm lượt model để viết lời kết khi budget hết. Output classification tối đa 128 token, lượt chọn tool/tổng kết tối đa 512 token, SDK không retry. Thiếu mã đơn/phone hoặc intent ngoài phạm vi hai tool trả lời trực tiếp bằng Python. Không giữ hội thoại giữa các yêu cầu độc lập. Dữ kiện trong câu trả lời được dựng từ fields của tool bằng Python, không dùng văn xuôi model để công bố giá, tồn kho hoặc hành động thành công.
 
-Harness chặn model tự đổi mã đơn/phone khỏi identifier đã grounded, và chỉ dùng SKU khách nêu hoặc lấy từ đơn đã xác minh. Nhiều lựa chọn yêu cầu khách làm rõ, không tự chọn. Khi chạm giới hạn, trả phần dữ liệu đã tra được và thông báo dừng; không gọi model thêm để viết lời kết. Chưa có loop detection, retry planner, RAG hay memory. Chưa tìm thấy `s1_03`/`s1_04` trong repo hoặc các thư mục học phần đã kiểm tra; chưa xác nhận khớp chi tiết với ví dụ gốc.
+Loop detection dùng tên tool + JSON arguments đã validate qua schema, sort key, bổ sung default/null và chuẩn hóa theo logic matching (phone/mã đơn/SKU, hoa thường/dấu tiếng Việt, số độ dày). Call thành công hoặc thất bại đã gặp được chặn trước dispatch tiếp theo; chu kỳ A → B → A dừng tại A thứ hai. Tham số khác có ý nghĩa vẫn được phép. Ngoại lệ hẹp: call trước trả `SKU_CONFIRMATION_REQUIRED` được thử lại khi một kết quả `ORDER_FOUND` đã xác minh mới cung cấp đúng SKU đó; trace ghi previous_result_code. Với arguments không hợp lệ, canonical JSON hoặc chuỗi lỗi đã strip được dùng để chặn lỗi lặp, không coi chúng là input hợp lệ. Quy tắc dựa trên các tool chỉ đọc cùng snapshot cache trong một request; chưa có retry planner hoặc xử lý nguồn dữ liệu thay đổi giữa các lần gọi.
+
+Các reason: `completed`, `clarification_required`, `step_budget_exceeded`, `tool_budget_exceeded`, `repeated_tool_call`, `invalid_tool_call`, `model_error`, `tool_error`. Invalid arguments có thể được model sửa ở lượt tiếp theo trong budget; lặp lại lỗi bị chặn. Lỗi model/tool kỹ thuật dừng ngay, không tự retry. Model được phép hoàn tất ở đúng request cuối cùng nếu đã trả final response hợp lệ. Hai budget cùng chạm giới hạn thì kiểm tra budget LLM trước lượt model kế tiếp; trong batch kiểm tra budget tool trước dispatch.
+
+Trace là list metadata trả về cho caller, không tự ghi log/file: step tăng theo event, loại event/phase, tên tool allowlisted, status, result code, counters và reason. Không có message, arguments, phone, customer data, call ID, signature/hash identifier, exception text hoặc hidden reasoning. `usage` chỉ cộng các số `prompt_tokens`, `completion_tokens`, `total_tokens` mà SDK thực sự trả về; thiếu thì null. `reported_requests` cho biết số response có usage, nên tổng có thể chỉ là một phần, không phải ước tính. Usage trong test là số giả lập, không phải đo FIT-AI thật.
+
+Harness vẫn chặn đổi mã đơn/phone ngoài identifier grounded, chỉ dùng SKU khách nêu hoặc từ đơn đã xác minh và yêu cầu làm rõ nhiều lựa chọn. Chưa có RAG hay memory. Không tìm thấy `s1_03_agent_loop.py`/`s1_04_stop_conditions.py` trong repo hoặc thư mục học phần đã kiểm tra; chưa xác nhận khớp từng chi tiết với ví dụ gốc.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/test_agent.py -q
 ```
 
-Đây là kiểm thử offline: model/client được mock và network bị chặn. Không chứng minh chất lượng tiếng Việt, chọn tool hay độ tương thích FIT-AI khi chạy thật. Không gọi live khi chưa được chủ dự án cho phép. Sơ đồ dưới đây vẫn là mục tiêu đầy đủ Buổi 1, gồm loop detection chưa triển khai:
+Đây là kiểm thử offline: model/client được mock và network bị chặn. Không chứng minh chất lượng tiếng Việt, chọn tool hay độ tương thích FIT-AI khi chạy thật. Không gọi live khi chưa được chủ dự án cho phép. Sơ đồ dưới đây là luồng tổng quát Buổi 1:
 
 ```mermaid
 flowchart TD
@@ -91,7 +97,7 @@ flowchart TD
     L --> F
 ```
 
-Cách tính ngân sách bước và nhận diện hành động lặp sẽ được chốt khi đọc ví dụ `s1_03`, `s1_04` và triển khai bộ điều khiển. Không xem sơ đồ này là bằng chứng đã đáp ứng yêu cầu agent loop.
+Cách đếm budget và nhận diện call lặp được định nghĩa trong Task 4.2 ở trên, có test offline xác minh counters và termination reasons. Chưa đối chiếu chi tiết với `s1_03`/`s1_04` khi chưa có file ví dụ gốc; sơ đồ không thay thế bằng chứng thực thi.
 
 ## Nguồn và chiến lược dữ liệu
 
@@ -224,7 +230,7 @@ Thứ tự chi tiết sau Buổi 1 sẽ theo yêu cầu học phần; đây là 
 
 Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/` cho đúng năm dataset ứng dụng, `.cache/` cho artifact cục bộ. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
 
-Đã có schema sản phẩm/biến thể, `CustomerRequest`, intent classifier, hai tool và loop Task 4.1; chưa chạy live FIT-AI/Qwen. Chưa có advanced loop detection, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên phản ánh phần còn lại.
+Đã có schema sản phẩm/biến thể, `CustomerRequest`, intent classifier, hai tool và loop Task 4.2 với stop conditions/trace; chưa chạy live FIT-AI/Qwen. Chưa có RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên phản ánh phần còn lại.
 
 ## Tuyên bố độc lập
 
