@@ -138,7 +138,10 @@ def report(products, variants):
         lines += [f'- `{cat}`: [{p["name"]}]({p["source_url"]}), ID `{p["product_id"]}`, giá {p["sale_price"]} VND.']
     destination = ROOT / 'docs/data_quality_report.md'
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    previous = destination.read_text(encoding='utf-8') if destination.exists() else ''
+    marker = '<!-- BUSINESS_DATA_START -->'
+    business_section = '\n\n' + marker + previous.split(marker, 1)[1] if marker in previous else ''
+    destination.write_text(('\n'.join(lines) + business_section).rstrip() + '\n', encoding='utf-8')
     print(f'Validation: errors={len(errors)}, warnings={len(warnings)}; products={len(products)}, variants={len(variants)}')
     return summary
 

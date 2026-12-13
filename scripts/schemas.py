@@ -1,4 +1,4 @@
-"""Validated processed-data contracts. Unknown facts are nullable."""
+"""Validated application dataset contracts. Unknown collected facts are nullable."""
 from datetime import date
 from typing import Literal
 
@@ -64,6 +64,13 @@ class Customer(BaseModel):
     full_name: str = Field(min_length=3)
     phone: str = Field(pattern=r'^000\d{7}$')
     created_at: AwareDatetime
+
+    @field_validator('full_name')
+    @classmethod
+    def meaningful_full_name(cls, value):
+        if len(value.split()) < 2 or not all(part.isalpha() for part in value.split()):
+            raise ValueError('Fictional Vietnamese name must contain at least two alphabetic parts')
+        return value
 
 
 class OrderItem(BaseModel):
