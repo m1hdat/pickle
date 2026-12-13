@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 
 from bs4 import BeautifulSoup
 
-from scripts.common import BASE, RAW, canonical_url, now, write_json
+from scripts.common import BASE, CRAWLER_CACHE, canonical_url, now, write_json
 from scripts.http_client import Client, CrawlStopped
 from scripts.product_parser import structured_nodes
 
@@ -32,7 +32,7 @@ def discover(client):
         raise ValueError('Empty product sitemap')
     result['discovered_at'] = now()
     result['sitemap_url'] = BASE + '/sitemap.xml'
-    write_json(RAW / 'product_urls.json', result)
+    write_json(CRAWLER_CACHE / 'product_urls.json', result)
     return result
 
 
@@ -72,7 +72,7 @@ def inspect_categories(client, discovery):
             raise
         except Exception as exc:
             failures.append({'url': url, 'error': str(exc)})
-    write_json(RAW / 'categories.json', {'categories': output, 'failures': failures})
+    write_json(CRAWLER_CACHE / 'categories.json', {'categories': output, 'failures': failures})
     return output
 
 

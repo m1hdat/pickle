@@ -115,15 +115,15 @@ Chạy từng bước hoặc chạy lại offline:
 
 Thử một sản phẩm bằng `python -m scripts.crawl_products --url https://vinapickleball.vn/vot-pickleball-gamicy-burning-t700.html` trong môi trường đã cài dependency. Có thể lặp `--url` cho mẫu năm sản phẩm. Lệnh này thay `products_raw.json` bằng snapshot mẫu; chạy lại toàn bộ extraction trước khi tạo báo cáo độ phủ cuối cùng.
 
-Cache và checkpoint nằm trong `data/raw/`, bị Git loại trừ. Khi gián đoạn, chạy lại lệnh cũ để tái sử dụng trang đã tải; extraction sẽ parse lại cache để nhận các sửa lỗi parser. `--offline` cần cache tại máy; clone repository chỉ có processed facts nên không thể tự tái tạo raw offline.
+Cache và checkpoint nằm trong `.cache/crawler/`, bị Git loại trừ. Khi gián đoạn, chạy lại lệnh cũ để tái sử dụng trang đã tải; extraction sẽ parse lại cache để nhận các sửa lỗi parser. `--offline` cần cache tại máy; clone repository chỉ có processed facts nên không thể tự tái tạo raw offline.
 
 Đọc JSON bằng editor UTF-8 hoặc PowerShell:
 
 ```powershell
-$products = Get-Content data/processed/products.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$products = Get-Content data/products.json -Raw -Encoding UTF8 | ConvertFrom-Json
 $products.Count
 $products | Select-Object -First 5 name, category, brand, sale_price
-$variants = Get-Content data/processed/product_variants.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$variants = Get-Content data/product_variants.json -Raw -Encoding UTF8 | ConvertFrom-Json
 $variants | Where-Object product_id -eq $products[0].product_id
 ```
 
@@ -158,7 +158,7 @@ Thứ tự chi tiết sau Buổi 1 sẽ theo yêu cầu học phần; đây là 
 
 ## Cấu trúc và trạng thái triển khai
 
-Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/processed/` cho facts đã chuẩn hóa. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
+Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/` cho facts đã chuẩn hóa. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
 
 Đã có schema **sản phẩm/biến thể**, không phải schema intent của Buổi 1. Chưa có công cụ tra đơn/tồn kho, dữ liệu nghiệp vụ giả lập, intent classification, LLM integration, agent loop, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên vẫn phản ánh đúng phần chưa hoàn thành.
 

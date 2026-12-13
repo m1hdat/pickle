@@ -2,7 +2,7 @@
 
 ## Phạm vi và quyền truy cập
 
-Nguồn: https://vinapickleball.vn/. Kiểm tra trực tiếp trong pha này: `robots.txt`, `/terms`, `/sitemap.xml`, trang chủ, danh mục vợt, bóng và sản phẩm Gamicy Burning T700. Bản HTML kiểm tra chỉ lưu cục bộ trong `data/raw/inspection/`, không đưa vào Git.
+Nguồn: https://vinapickleball.vn/. Kiểm tra trực tiếp trong pha này: `robots.txt`, `/terms`, `/sitemap.xml`, trang chủ, danh mục vợt, bóng và sản phẩm Gamicy Burning T700. Bản HTML kiểm tra chỉ lưu cục bộ trong `.cache/crawler/inspection/`, không đưa vào Git.
 
 Robots hiện cho phép trang công khai nhưng chặn `/api/`, `/admin`, `/account`, `/orders/track`, `/cart`, `/checkout`, `/auth/`, `/login`, `/danh-gia/` và query `_rsc`, `color`, `size`. Pipeline phải kiểm tra robots trước cả request có cache; không gọi API nội bộ hoặc URL lựa chọn biến thể. Điều khoản `/terms`, mục 7, cấm thu thập tự động gây quá tải. Mục 6 bảo lưu bản quyền nội dung và yêu cầu dẫn nguồn khi trích dẫn. Đây không phải giấy phép mở cho toàn bộ website.
 
@@ -38,7 +38,7 @@ Chi tiết quy tắc và kết quả thực thi được bổ sung trong `data_d
 - SHA-256 `products.json`: `2366255b3e5d4ff4fe26c6664ed086688d5d0bb44ebe4d045b0fea5720216382`.
 - SHA-256 `product_variants.json`: `f7905b325d332b5201126031262606df87c8505ebd8c33745c81fd52eec24d7b`.
 
-Có thể kiểm tra lại bằng `Get-FileHash data/processed/*.json -Algorithm SHA256`, chạy pipeline offline rồi so kết quả. Cache chỉ nằm tại máy đã crawl; người clone repository cần tải nguồn một lần trước khi replay. Khi website/điều khoản hoặc parser thay đổi, phải kiểm tra lại độ phủ và mẫu nguồn.
+Có thể kiểm tra lại bằng `Get-FileHash data/*.json -Algorithm SHA256`, chạy pipeline offline rồi so kết quả. Cache chỉ nằm tại máy đã crawl; người clone repository cần tải nguồn một lần trước khi replay. Khi website/điều khoản hoặc parser thay đổi, phải kiểm tra lại độ phủ và mẫu nguồn.
 
 ## Bằng chứng thực thi và tái lập
 
@@ -49,4 +49,4 @@ Có thể kiểm tra lại bằng `Get-FileHash data/processed/*.json -Algorithm
 - SHA-256 `products.json`: `2366255b3e5d4ff4fe26c6664ed086688d5d0bb44ebe4d045b0fea5720216382`.
 - SHA-256 `product_variants.json`: `f7905b325d332b5201126031262606df87c8505ebd8c33745c81fd52eec24d7b`.
 
-Có thể kiểm tra lại bằng `Get-FileHash data/processed/*.json -Algorithm SHA256`, chạy pipeline offline rồi so kết quả. Cache chỉ nằm tại máy đã crawl; người clone repository cần tải nguồn một lần trước khi replay. Khi website/điều khoản hoặc parser thay đổi, phải kiểm tra lại độ phủ và mẫu nguồn.
+Có thể kiểm tra lại bằng `Get-FileHash data/*.json -Algorithm SHA256`, chạy pipeline offline rồi so kết quả. Cache chỉ nằm tại máy đã crawl; người clone repository cần tải nguồn một lần trước khi replay. Khi website/điều khoản hoặc parser thay đổi, phải kiểm tra lại độ phủ và mẫu nguồn.

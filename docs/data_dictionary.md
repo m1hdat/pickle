@@ -4,16 +4,16 @@
 
 | File | Vai trò | Đưa vào Git? |
 | --- | --- | --- |
-| `data/raw/product_urls.json` | Snapshot sitemap, URL sản phẩm và danh mục | Không |
-| `data/raw/cache/*.json` | HTML/XML + URL + timestamp lần tải thật | Không |
-| `data/raw/records/*.json` | Checkpoint facts từng sản phẩm | Không |
-| `data/raw/products_raw.json` | Kết quả extraction của lần chạy được chọn | Không |
-| `data/raw/failures.json` | URL lỗi và thông báo; không tạo sản phẩm thay thế | Không |
-| `data/raw/categories.json` | Danh mục, liên kết sản phẩm và pagination quan sát được | Không |
-| `data/raw/clean_summary.json` | Số bản ghi trùng và lỗi cleaning | Không |
-| `data/processed/products.json` | Một hàng cho mỗi sản phẩm nguồn | Có, chỉ facts và nguồn |
-| `data/processed/product_variants.json` | Một hàng cho mỗi tổ hợp có thật trong ma trận nguồn | Có |
-| `data/processed/quality_summary.json` | Thống kê và lỗi đo từ snapshot | Có |
+| `.cache/crawler/product_urls.json` | Snapshot sitemap, URL sản phẩm và danh mục | Không |
+| `.cache/crawler/cache/*.json` | HTML/XML + URL + timestamp lần tải thật | Không |
+| `.cache/crawler/records/*.json` | Checkpoint facts từng sản phẩm | Không |
+| `.cache/crawler/products_raw.json` | Kết quả extraction của lần chạy được chọn | Không |
+| `.cache/crawler/failures.json` | URL lỗi và thông báo; không tạo sản phẩm thay thế | Không |
+| `.cache/crawler/categories.json` | Danh mục, liên kết sản phẩm và pagination quan sát được | Không |
+| `.cache/crawler/clean_summary.json` | Số bản ghi trùng và lỗi cleaning | Không |
+| `data/products.json` | Một hàng cho mỗi sản phẩm nguồn | Có, chỉ facts và nguồn |
+| `data/product_variants.json` | Một hàng cho mỗi tổ hợp có thật trong ma trận nguồn | Có |
+| `.cache/crawler/quality_summary.json` | Thống kê trung gian; báo cáo đọc được nằm ở docs/ | Không |
 
 `Product`, `Variant` trong `scripts/schemas.py` dùng Pydantic strict để bắt sai kiểu, giá âm, timestamp thiếu timezone và category ngoài tập cho phép. Kiểm tra toàn bộ dataset còn kiểm tra khóa duy nhất, URL canonical, khóa ngoại, số lượng snapshot và đo tỷ lệ thiếu. Không có khách hàng, đơn hàng hay số lượng tồn kho giả lập trong pha này.
 

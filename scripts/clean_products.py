@@ -3,7 +3,7 @@ import json
 import math
 import re
 
-from scripts.common import BASE, PROCESSED, RAW, canonical_url, read_json, stable_id, text, write_json
+from scripts.common import BASE, DATA, CRAWLER_CACHE, canonical_url, read_json, stable_id, text, write_json
 from scripts.schemas import Product, Variant, validate_model
 
 
@@ -184,7 +184,7 @@ def clean_record(row):
 
 
 def clean():
-    raw = read_json(RAW / 'products_raw.json')
+    raw = read_json(CRAWLER_CACHE / 'products_raw.json')
     if raw is None:
         raise FileNotFoundError('Run crawl_products first')
     products, variants, rejected = {}, {}, []
@@ -213,11 +213,11 @@ def clean():
             variants.update(pending)
         except (ValueError, TypeError, KeyError) as exc:
             rejected.append({'url': row.get('source_url'), 'error': str(exc)})
-    write_json(PROCESSED / 'products.json', sorted(products.values(), key=lambda p: p['product_id']))
-    write_json(PROCESSED / 'product_variants.json', sorted(variants.values(), key=lambda v: v['sku']))
+    write_json(DATA / 'products.json', sorted(products.values(), key=lambda p: p['product_id']))
+    write_json(DATA / 'product_variants.json', sorted(variants.values(), key=lambda v: v['sku']))
     summary = {'raw_records': len(raw), 'duplicate_products_removed': duplicate_products,
                'duplicate_variants_removed': duplicate_variants, 'rejected': rejected}
-    write_json(RAW / 'clean_summary.json', summary)
+    write_json(CRAWLER_CACHE / 'clean_summary.json', summary)
     print(f'Cleaned {len(products)} products, {len(variants)} variants; rejected={len(rejected)}')
     return summary
 

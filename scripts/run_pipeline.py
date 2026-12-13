@@ -3,7 +3,7 @@ import argparse
 import logging
 
 from scripts.clean_products import clean
-from scripts.common import BASE, RAW, write_json
+from scripts.common import BASE, CRAWLER_CACHE, write_json
 from scripts.crawl_products import crawl
 from scripts.discover_products import discover, inspect_categories
 from scripts.http_client import Client
@@ -28,7 +28,7 @@ def main():
     listed = {url for category in categories for url in category['structured_product_urls']}
     discovered['additional_listing_urls'] = sorted(listed - set(discovered['products']))
     discovered['products'] = sorted(set(discovered['products']) | listed)
-    write_json(RAW / 'product_urls.json', discovered)
+    write_json(CRAWLER_CACHE / 'product_urls.json', discovered)
     _, failures = crawl(client, discovered['products'])
     summary = clean()
     validate()

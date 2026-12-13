@@ -1,21 +1,20 @@
 """Compare a deterministic category sample with cached server-rendered HTML."""
-from collections import defaultdict
 import hashlib
 
 from bs4 import BeautifulSoup
 
-from scripts.common import PROCESSED, RAW, ROOT, read_json
+from scripts.common import DATA, CRAWLER_CACHE, ROOT, read_json
 
 
 def main():
-    products = read_json(PROCESSED / 'products.json')
-    variants = read_json(PROCESSED / 'product_variants.json')
+    products = read_json(DATA / 'products.json')
+    variants = read_json(DATA / 'product_variants.json')
     selected = {}
     for product in sorted(products, key=lambda p: p['source_url']):
         selected.setdefault(product['category'], product)
     rows = []
     for category, product in sorted(selected.items()):
-        cache = RAW / 'cache' / (hashlib.sha256(product['source_url'].encode()).hexdigest() + '.json')
+        cache = CRAWLER_CACHE / 'cache' / (hashlib.sha256(product['source_url'].encode()).hexdigest() + '.json')
         evidence = read_json(cache)
         soup = BeautifulSoup(evidence['body'], 'html.parser')
         headings = [h.get_text(' ', strip=True) for h in soup.select('h1')]
@@ -43,7 +42,7 @@ def main():
         '- Sitemap có image:loc: chỉ lấy url/loc thuộc namespace sitemap, không coi URL ảnh là sản phẩm.',
         '- Không sinh Cartesian màu × size; không dùng stock để tạo số lượng tồn kho PickleHub.',
         '- Bỏ nhãn màu trùng tên sản phẩm khỏi trường color, vẫn giữ source_options để kiểm toán.',
-        '- Phạm vi sản phẩm theo sitemap; kiểm tra danh mục/pagination riêng trong data/raw/categories.json. '
+        '- Phạm vi sản phẩm theo sitemap; kiểm tra danh mục/pagination riêng trong .cache/crawler/categories.json. '
         'Không crawl query màu/size hay bài tư vấn để bù thiếu thông số.',
         '- Không diễn giải model name (T700, 48, 16) thành vật liệu, số lỗ hoặc độ dày khi thiếu nhãn thông số tương ứng.',
         '- Đã đối chiếu thêm Kaiwin Diamond Gen2 16mm: giá 2.990.000 VND, giá gốc 3.442.000 VND; '

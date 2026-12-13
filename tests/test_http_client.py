@@ -29,7 +29,7 @@ def test_retry_after():
 
 def test_offline_cache_preserves_collection_time(tmp_path, monkeypatch):
     import scripts.http_client as module
-    monkeypatch.setattr(module, 'RAW', tmp_path)
+    monkeypatch.setattr(module, 'CRAWLER_CACHE', tmp_path)
     url = 'https://vinapickleball.vn/test.html'
     path = tmp_path / 'cache' / (hashlib.sha256(url.encode()).hexdigest() + '.json')
     write_json(path, {'body': 'cached', 'collected_at': '2026-12-01T00:00:00+00:00'})
@@ -44,7 +44,7 @@ def test_offline_cache_preserves_collection_time(tmp_path, monkeypatch):
 def test_retry_then_cache_and_redirect_refusal(tmp_path, monkeypatch):
     from types import SimpleNamespace
     import scripts.http_client as module
-    monkeypatch.setattr(module, 'RAW', tmp_path)
+    monkeypatch.setattr(module, 'CRAWLER_CACHE', tmp_path)
     monkeypatch.setattr(module.time, 'sleep', lambda _: None)
     client = Client.__new__(Client)
     client.refresh = False
@@ -67,7 +67,7 @@ def test_retry_then_cache_and_redirect_refusal(tmp_path, monkeypatch):
 def test_long_retry_after_stops_instead_of_retrying_early(tmp_path, monkeypatch):
     from types import SimpleNamespace
     import scripts.http_client as module
-    monkeypatch.setattr(module, 'RAW', tmp_path)
+    monkeypatch.setattr(module, 'CRAWLER_CACHE', tmp_path)
     monkeypatch.setattr(module.time, 'sleep', lambda _: None)
     client = Client.__new__(Client)
     client.refresh, client.offline, client.last_request, client.delay = False, False, 0, 3
@@ -80,7 +80,7 @@ def test_rate_limit_aborts_entire_product_run(tmp_path, monkeypatch):
     from types import SimpleNamespace
     import scripts.crawl_products as module
     from scripts.http_client import CrawlStopped
-    monkeypatch.setattr(module, 'RAW', tmp_path)
+    monkeypatch.setattr(module, 'CRAWLER_CACHE', tmp_path)
     calls = []
 
     def get(url):

@@ -12,8 +12,8 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'https://vinapickleball.vn'
-RAW = ROOT / 'data/raw'
-PROCESSED = ROOT / 'data/processed'
+CRAWLER_CACHE = ROOT / '.cache/crawler'
+DATA = ROOT / 'data'
 
 
 def now():

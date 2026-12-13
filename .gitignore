@@ -47,8 +47,7 @@ tmp/
 temp/
 *.log
 
-# Raw collection outputs and large local data exports
-data/raw/
+# Large local data exports; crawler artifacts live under ignored .cache/
 artifacts/raw/
 *.parquet
 *.arrow

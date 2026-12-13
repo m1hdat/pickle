@@ -22,7 +22,7 @@ Kiểm tra bằng `python -m scripts.review_samples`, sử dụng HTML HTTP đã
 - Sitemap có image:loc: chỉ lấy url/loc thuộc namespace sitemap, không coi URL ảnh là sản phẩm.
 - Không sinh Cartesian màu × size; không dùng stock để tạo số lượng tồn kho PickleHub.
 - Bỏ nhãn màu trùng tên sản phẩm khỏi trường color, vẫn giữ source_options để kiểm toán.
-- Phạm vi sản phẩm theo sitemap; kiểm tra danh mục/pagination riêng trong data/raw/categories.json. Không crawl query màu/size hay bài tư vấn để bù thiếu thông số.
+- Phạm vi sản phẩm theo sitemap; kiểm tra danh mục/pagination riêng trong .cache/crawler/categories.json. Không crawl query màu/size hay bài tư vấn để bù thiếu thông số.
 - Không diễn giải model name (T700, 48, 16) thành vật liệu, số lỗ hoặc độ dày khi thiếu nhãn thông số tương ứng.
 - Đã đối chiếu thêm Kaiwin Diamond Gen2 16mm: giá 2.990.000 VND, giá gốc 3.442.000 VND; Kamito Alpha X-14mm và X-16mm: giá 4.050.000 VND, giá gốc 4.560.000 VND. Cả ba khớp JSON-LD, initialPromo và giá gạch ngang trên HTML cache.
 - Thiếu thông số trong trường đã chuẩn hóa không chứng minh trang không đề cập trong văn xuôi. Parser bảo thủ chỉ lấy bảng/specs có nhãn; source_specifications giữ facts chưa ánh xạ.

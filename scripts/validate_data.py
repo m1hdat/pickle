@@ -1,10 +1,10 @@
 """Validate contracts and cross-record invariants; report observed statistics."""
-from collections import Counter, defaultdict
+from collections import Counter
 import json
 import math
 
 from scripts.clean_products import BALL_FIELDS, PADDLE_FIELDS, SHOE_FIELDS
-from scripts.common import PROCESSED, RAW, ROOT, canonical_url, read_json, write_json
+from scripts.common import DATA, CRAWLER_CACHE, ROOT, canonical_url, read_json, write_json
 from scripts.schemas import Product, Variant, validate_model
 
 
@@ -62,10 +62,10 @@ def missing_rates(rows, fields):
 
 def report(products, variants):
     errors, warnings, duplicate_counts = validate_dataset(products, variants)
-    discovery = read_json(RAW / 'product_urls.json', {})
-    failures = read_json(RAW / 'failures.json', [])
-    crawl = read_json(RAW / 'crawl_summary.json', {})
-    cleaning = read_json(RAW / 'clean_summary.json', {})
+    discovery = read_json(CRAWLER_CACHE / 'product_urls.json', {})
+    failures = read_json(CRAWLER_CACHE / 'failures.json', [])
+    crawl = read_json(CRAWLER_CACHE / 'crawl_summary.json', {})
+    cleaning = read_json(CRAWLER_CACHE / 'clean_summary.json', {})
     if not products:
         errors.append('Empty product dataset')
     if crawl.get('requested') != len(discovery.get('products', [])):
@@ -89,7 +89,7 @@ def report(products, variants):
     for category, keys in [('paddle', PADDLE_FIELDS), ('shoe', SHOE_FIELDS + ['available_sizes', 'colors']), ('ball', BALL_FIELDS)]:
         spec_missing[category] = missing_rates([p['specifications'] for p in products if p['category'] == category], keys)
     variant_missing = missing_rates(variants, ['source_variant_id', 'variant_name', 'color', 'size', 'thickness_mm', 'price', 'source_availability'])
-    audit = read_json(RAW / 'categories.json', {})
+    audit = read_json(CRAWLER_CACHE / 'categories.json', {})
     listed = {url for category in audit.get('categories', []) for url in category.get('structured_product_urls', [])}
     if listed - {p['source_url'] for p in products}:
         errors.append('Category ItemList URLs missing from processed catalog')
@@ -103,7 +103,7 @@ def report(products, variants):
                'category_structured_urls': len(listed), 'additional_listing_urls': discovery.get('additional_listing_urls', []),
                'collected_at_min': min((p['collected_at'] for p in products), default=None),
                'collected_at_max': max((p['collected_at'] for p in products), default=None)}
-    write_json(PROCESSED / 'quality_summary.json', summary)
+    write_json(CRAWLER_CACHE / 'quality_summary.json', summary)
     lines = ['# Báo cáo chất lượng dữ liệu', '',
              'Báo cáo sinh từ snapshot thực tế bằng `python -m scripts.validate_data`. Không sử dụng LLM.', '',
              f'- Khoảng thu thập (UTC): {summary["collected_at_min"]} → {summary["collected_at_max"]}.',
@@ -144,7 +144,7 @@ def report(products, variants):
 
 
 def main():
-    summary = report(read_json(PROCESSED / 'products.json', []), read_json(PROCESSED / 'product_variants.json', []))
+    summary = report(read_json(DATA / 'products.json', []), read_json(DATA / 'product_variants.json', []))
     if summary['errors']:
         raise SystemExit(1)
 

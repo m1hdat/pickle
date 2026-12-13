@@ -10,7 +10,7 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
-from scripts.common import BASE, RAW, now, read_json, write_json
+from scripts.common import BASE, CRAWLER_CACHE, now, read_json, write_json
 
 USER_AGENT = 'PickleHubAcademicCollector/0.1 (educational product facts; sequential cached requests)'
 LOG = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ class Client:
         return self._fetch(url)
 
     def _fetch(self, url):
-        path = RAW / 'cache' / (hashlib.sha256(url.encode()).hexdigest() + '.json')
+        path = CRAWLER_CACHE / 'cache' / (hashlib.sha256(url.encode()).hexdigest() + '.json')
         cached = read_json(path)
         if cached and not self.refresh:
             LOG.info('CACHE %s', url)
