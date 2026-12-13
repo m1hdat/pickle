@@ -50,6 +50,13 @@ class Variant(BaseModel):
     source_options: dict
 
 
+class Inventory(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    sku: str = Field(pattern=r'^SKU[a-f0-9]{20}$')
+    quantity: int = Field(ge=0)
+    updated_at: AwareDatetime
+
+
 def validate_model(model, row):
     # JSON mode supports ISO timestamps and URLs while keeping strict numeric types.
     import json
