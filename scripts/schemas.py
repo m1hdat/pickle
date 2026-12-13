@@ -57,6 +57,14 @@ class Inventory(BaseModel):
     updated_at: AwareDatetime
 
 
+class Customer(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    customer_id: str = Field(pattern=r'^C\d{3,}$')
+    full_name: str = Field(min_length=3)
+    phone: str = Field(pattern=r'^000\d{7}$')
+    created_at: AwareDatetime
+
+
 def validate_model(model, row):
     # JSON mode supports ISO timestamps and URLs while keeping strict numeric types.
     import json

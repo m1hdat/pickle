@@ -5,8 +5,8 @@ from datetime import date, datetime, time, timedelta, timezone
 import random
 
 from scripts.common import DATA, read_json, write_json
-from scripts.schemas import Inventory, validate_model
-from scripts.validate_business_data import validate_inventory
+from scripts.schemas import Customer, Inventory, validate_model
+from scripts.validate_business_data import validate_customers, validate_inventory
 from scripts.validate_data import validate_dataset
 
 DEFAULT_SEED = 2705
@@ -64,18 +64,39 @@ def load_catalog():
     return products, variants
 
 
+def generate_customers(count, seed, reference_date):
+    if not 3 <= count <= 9999999:
+        raise ValueError('Customer count must be between 3 and 9999999')
+    rng = random.Random(f'{seed}:customers')
+    surnames = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Vũ', 'Đặng', 'Bùi', 'Đỗ', 'Hồ', 'Ngô', 'Dương']
+    male = ['Minh Đức', 'Quang Huy', 'Tuấn Anh', 'Hoàng Nam', 'Đức Thành', 'Gia Bảo', 'Anh Khoa', 'Hữu Phúc']
+    female = ['Thu Hà', 'Ngọc Linh', 'Mai Anh', 'Thanh Trúc', 'Thảo Vy', 'Khánh Ngân', 'Phương Thảo', 'Hồng Nhung']
+    customers = []
+    for index in range(1, count + 1):
+        name = rng.choice(surnames) + ' ' + rng.choice(male if rng.randrange(2) else female)
+        created = datetime.combine(reference_date - timedelta(days=rng.randint(185, 365)), time(9), tzinfo=VIETNAM)
+        customers.append(validate_model(Customer, {
+            'customer_id': f'C{index:03d}', 'full_name': name,
+            'phone': f'000{index:07d}', 'created_at': created.isoformat(),
+        }).model_dump(mode='json'))
+    return customers
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--seed', type=int, default=DEFAULT_SEED)
     parser.add_argument('--reference-date', type=date.fromisoformat, default=DEFAULT_REFERENCE_DATE)
+    parser.add_argument('--customers', type=int, default=100)
     args = parser.parse_args()
     products, variants = load_catalog()
     inventory = generate_inventory(products, variants, args.seed, args.reference_date)
-    errors = validate_inventory(variants, inventory)
+    customers = generate_customers(args.customers, args.seed, args.reference_date)
+    errors = validate_inventory(variants, inventory) + validate_customers(customers, args.reference_date)
     if errors:
         raise ValueError(errors)
     write_json(DATA / 'inventory.json', inventory)
-    print(f'Generated {len(inventory)} inventory rows')
+    write_json(DATA / 'customers.json', customers)
+    print(f'Generated {len(inventory)} inventory rows, {len(customers)} fictional customers')
 
 
 if __name__ == '__main__':
