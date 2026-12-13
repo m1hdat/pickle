@@ -1,0 +1,56 @@
+"""Validated processed-data contracts. Unknown facts are nullable."""
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, field_validator
+
+Category = Literal['paddle', 'ball', 'shoe', 'sportswear', 'bag', 'backpack', 'accessory', 'training_equipment']
+Availability = Literal['in_stock', 'out_of_stock', 'preorder', 'backorder', 'discontinued']
+
+
+class Product(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    product_id: str = Field(pattern=r'^P[a-f0-9]{20}$')
+    source_product_id: str | None
+    source_sku: str | None
+    name: str = Field(min_length=3)
+    brand: str | None
+    category: Category
+    subcategory: str | None
+    original_price: int | None = Field(ge=0)
+    sale_price: int | None = Field(ge=0)
+    currency: Literal['VND'] | None
+    source_url: HttpUrl
+    availability_status: Availability | None
+    image_urls: list[HttpUrl]
+    collected_at: AwareDatetime
+    specifications: dict
+    source_specifications: dict
+    provenance: dict
+    quality_flags: list[str]
+
+    @field_validator('name')
+    @classmethod
+    def meaningful_name(cls, value):
+        if not value.strip() or not any(c.isalpha() for c in value):
+            raise ValueError('Product name must contain letters')
+        return value
+
+
+class Variant(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    sku: str = Field(pattern=r'^SKU[a-f0-9]{20}$')
+    product_id: str = Field(pattern=r'^P[a-f0-9]{20}$')
+    source_variant_id: str | None
+    variant_name: str | None
+    color: str | None
+    size: str | None
+    thickness_mm: float | None = Field(gt=0)
+    price: int | None = Field(ge=0)
+    source_availability: Availability | None
+    source_options: dict
+
+
+def validate_model(model, row):
+    # JSON mode supports ISO timestamps and URLs while keeping strict numeric types.
+    import json
+    return model.model_validate_json(json.dumps(row, ensure_ascii=False))
