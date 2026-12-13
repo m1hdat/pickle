@@ -1,5 +1,6 @@
 """Validated application dataset contracts. Unknown collected facts are nullable."""
 from datetime import date
+import re
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, PrivateAttr, field_validator
@@ -15,6 +16,16 @@ class CustomerRequest(BaseModel):
     order_id: str | None = Field(pattern=r'^PH[0-9]{4,}$')
     phone: str | None = Field(pattern=r'^(?:0[0-9]{9}|\+84[0-9]{9})$')
     _original_message: str | None = PrivateAttr(default=None)
+
+    @field_validator('order_id', mode='before')
+    @classmethod
+    def normalize_order_id(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator('phone', mode='before')
+    @classmethod
+    def normalize_phone(cls, value):
+        return re.sub(r'[ .-]', '', value.strip()) if isinstance(value, str) else value
 
     @property
     def original_message(self) -> str | None:

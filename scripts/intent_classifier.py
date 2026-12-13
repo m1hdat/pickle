@@ -57,5 +57,11 @@ def classify_intent(message: str) -> CustomerRequest:
         raise ClassificationError('Extracted order_id is not grounded in the original message')
     if request.phone is not None and request.phone not in phones:
         raise ClassificationError('Extracted phone is not grounded in the original message')
+    # Never select one of several candidates or form an arbitrary order/phone pair.
+    # Preserve nulls selected contextually by the model, even for a unique mention.
+    if len(orders) > 1:
+        request.order_id = None
+    if len(phones) > 1:
+        request.phone = None
     request._original_message = message
     return request

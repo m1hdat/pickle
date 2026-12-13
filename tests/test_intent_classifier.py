@@ -156,3 +156,40 @@ def test_schema_forbids_coercion_extra_keys_and_missing_required_keys():
                     {'intent': 'unknown', 'order_id': None, 'phone': None, 'original_message': 'extra'}]:
         with pytest.raises(ValidationError):
             CustomerRequest.model_validate(invalid)
+
+
+def test_python_normalizes_model_identifiers(llm):
+    _, create = llm
+    create.return_value = response('{"intent":"order_tracking","order_id":" ph1001 ","phone":" 0000-000-001 "}')
+    result = module.classify_intent('Ktra đơn PH1001, sđt 0000 000 001 nha shop.')
+    assert (result.order_id, result.phone) == ('PH1001', '0000000001')
+
+
+@pytest.mark.parametrize('message,order_id,phone,expected', [
+    ('Đơn PH1001 hoặc PH1002, số 0000000001', 'PH1001', '0000000001', (None, '0000000001')),
+    ('Đơn PH1001, số 0000000001 hoặc 0000000002', 'PH1001', '0000000002', ('PH1001', None)),
+    ('PH1001 0000000001; PH1002 0000000002', 'PH1001', '0000000002', (None, None)),
+    ('ph1001 / PH1001, 0000-000-001 / 0000000001', 'PH1001', '0000000001', ('PH1001', '0000000001')),
+])
+def test_multiple_distinct_candidates_require_clarification(llm, message, order_id, phone, expected):
+    _, create = llm
+    create.return_value = response(json.dumps({'intent': 'order_tracking', 'order_id': order_id, 'phone': phone}))
+    result = module.classify_intent(message)
+    assert result.intent == 'order_tracking'
+    assert (result.order_id, result.phone) == expected
+    assert result.original_message == message
+    create.assert_called_once()
+
+
+def test_ambiguity_does_not_hide_fabricated_identifiers(llm):
+    _, create = llm
+    create.return_value = response('{"intent":"order_tracking","order_id":"PH9999","phone":null}')
+    with pytest.raises(module.ClassificationError, match='not grounded'):
+        module.classify_intent('Kiểm tra PH1001 hoặc PH1002')
+
+
+def test_unique_mentions_are_not_blindly_assumed_to_be_contextual_entities(llm):
+    _, create = llm
+    create.return_value = response('{"intent":"inventory_check","order_id":null,"phone":null}')
+    result = module.classify_intent('Không tra đơn PH1001; chỉ hỏi shop còn bóng không.')
+    assert result.intent == 'inventory_check' and result.order_id is None
