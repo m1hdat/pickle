@@ -4,6 +4,8 @@ PickleHub là dự án học phần Agent Engineering, hướng đến xây dự
 
 **Trạng thái hiện tại:** đã có catalog thu thập và dữ liệu nghiệp vụ giả lập trong một thư mục `data/`. Đã xây pipeline Python, generator xác định được và kiểm thử offline; xem [báo cáo chất lượng](docs/data_quality_report.md) để biết kết quả snapshot thực tế. Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa triển khai Helpdesk Agent hay tích hợp LLM.
 
+**Mốc hoàn thành dữ liệu:** đã hoàn tất thu thập, chuẩn hóa và chuẩn bị năm dataset cho ứng dụng: sản phẩm, biến thể, tồn kho giả lập, khách hàng hư cấu và đơn hàng giả lập. Đã kiểm tra quan hệ dữ liệu và khả năng sinh lại cùng kết quả; bước tiếp theo là triển khai hai công cụ tra đơn và tồn kho chỉ đọc.
+
 Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **103 test offline pass**. Validation có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
 
 ## Doanh nghiệp và bài toán
