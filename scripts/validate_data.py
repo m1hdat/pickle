@@ -90,6 +90,9 @@ def report(products, variants):
         spec_missing[category] = missing_rates([p['specifications'] for p in products if p['category'] == category], keys)
     variant_missing = missing_rates(variants, ['source_variant_id', 'variant_name', 'color', 'size', 'thickness_mm', 'price', 'source_availability'])
     audit = read_json(RAW / 'categories.json', {})
+    listed = {url for category in audit.get('categories', []) for url in category.get('structured_product_urls', [])}
+    if listed - {p['source_url'] for p in products}:
+        errors.append('Category ItemList URLs missing from processed catalog')
     summary = {'discovered_urls': len(discovery.get('products', [])), 'extracted_products': crawl.get('succeeded', 0),
                'failed_extractions': len(failures), 'unique_products': len(products), 'variants': len(variants),
                'category_counts': dict(sorted(category_counts.items())), 'brand_counts': dict(sorted(brand_counts.items())),
@@ -97,6 +100,7 @@ def report(products, variants):
                'duplicate_counts': duplicate_counts, 'cleaning': cleaning, 'price_ranges_vnd': ranges,
                'errors': errors, 'warnings': warnings,
                'category_pages_audited': len(audit.get('categories', [])), 'category_failures': audit.get('failures', []),
+               'category_structured_urls': len(listed), 'additional_listing_urls': discovery.get('additional_listing_urls', []),
                'collected_at_min': min((p['collected_at'] for p in products), default=None),
                'collected_at_max': max((p['collected_at'] for p in products), default=None)}
     write_json(PROCESSED / 'quality_summary.json', summary)
@@ -107,6 +111,7 @@ def report(products, variants):
              f'- Trích xuất thành công: **{summary["extracted_products"]}**; thất bại: **{summary["failed_extractions"]}**.',
              f'- Sản phẩm duy nhất: **{len(products)}**; biến thể từ ma trận nguồn: **{len(variants)}**.',
              f'- Trang danh mục kiểm tra: {summary["category_pages_audited"]}; lỗi danh mục: {len(summary["category_failures"])}.',
+             f'- URL sản phẩm trong ItemList danh mục: {len(listed)}; bổ sung ngoài sitemap: {len(summary["additional_listing_urls"])}.',
              f'- Lỗi validation: **{len(errors)}**; cảnh báo: **{len(warnings)}**.', '',
              '## Phân bố danh mục và khoảng giá', '', '| Danh mục | Sản phẩm | Giá thấp nhất (VND) | Giá cao nhất (VND) |', '| --- | ---: | ---: | ---: |']
     for category, count in sorted(category_counts.items()):
@@ -119,7 +124,7 @@ def report(products, variants):
     lines += ['', '## Trùng lặp và lỗi', '', '```json', json.dumps({'duplicates': duplicate_counts, 'cleaning': cleaning, 'errors': errors, 'warnings': warnings}, ensure_ascii=False, indent=2), '```', '',
               '## Giới hạn và cách diễn giải', '',
               '- Độ phủ dựa trên sitemap sản phẩm tại thời điểm chạy; không chứng minh đã tìm được sản phẩm không được website công bố trong sitemap.',
-              '- Giá là giá hiện hành từ JSON-LD, chưa mặc định là giá giảm. `original_price` chỉ có giá trị nếu nguồn cung cấp trường riêng đã xác minh.',
+              '- Giá là giá hiện hành từ JSON-LD, chưa mặc định là giá giảm. `original_price` chỉ lấy từ initialPromo khi cả giá gốc và giá sale khớp initialProduct/JSON-LD.',
               '- Trường thiếu là null. Thông số chỉ parse từ bảng/specs có nhãn rõ ràng; không suy diễn từ kiến thức sản phẩm hoặc văn bản quảng cáo.',
               '- Trạng thái sản phẩm không phải số lượng kho PickleHub. Giá/trạng thái biến thể thiếu được giữ null, không kế thừa ngầm trạng thái tổng thể.',
               '- Nhãn màu đôi khi là tên sản phẩm: giữ nhãn gốc trong source_options và đặt color=null nếu trùng tên. Không tự dịch các màu mơ hồ.',

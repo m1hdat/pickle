@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 from scripts.common import BASE, RAW, canonical_url, now, write_json
 from scripts.http_client import Client, CrawlStopped
+from scripts.product_parser import structured_nodes
 
 
 def sitemap_urls(xml):
@@ -45,6 +46,13 @@ def inspect_categories(client, discovery):
             soup = BeautifulSoup(body, 'html.parser')
             links = set()
             pagination = set()
+            listed = set()
+            for node in structured_nodes(soup):
+                if node.get('@type') == 'ItemList':
+                    for item in node.get('itemListElement', []):
+                        candidate = item.get('url')
+                        if candidate:
+                            listed.add(canonical_url(candidate))
             for anchor in soup.select('a[href]'):
                 href = anchor['href']
                 try:
@@ -57,7 +65,9 @@ def inspect_categories(client, discovery):
                     pagination.add(href)
             output.append({'url': url, 'collected_at': timestamp,
                            'heading': soup.h1.get_text(' ', strip=True) if soup.h1 else None,
-                           'product_links': sorted(links), 'pagination_links': sorted(pagination)})
+                           'product_links': sorted(links), 'pagination_links': sorted(pagination),
+                           'structured_product_urls': sorted(listed),
+                           'listing_urls_missing_from_sitemap': sorted(listed - products)})
         except (PermissionError, CrawlStopped):
             raise
         except Exception as exc:
