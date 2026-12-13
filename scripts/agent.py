@@ -5,10 +5,10 @@ import re
 from openai import OpenAIError
 from pydantic import ValidationError
 
-from scripts.helpdesk_tools import result
+from scripts.helpdesk_tools import _fold, result
 from scripts.intent_classifier import ClassificationError, MODEL, classify_intent, create_client
 from scripts.schemas import CheckInventoryArgs, LookupOrderArgs
-from scripts.tool_registry import FUNCTION_DEFINITIONS, execute_tool
+from scripts.tool_registry import FUNCTION_DEFINITIONS, TOOL_REGISTRY, execute_tool
 
 MAX_STEPS = 6  # Total model requests, including the single classification request.
 MAX_TOOLS = 6  # Dispatch attempts; rejected arguments/names also consume one slot.
@@ -20,6 +20,7 @@ SYSTEM_PROMPT = (
 SAFE_REPLY = 'Mình chưa thể tra cứu lúc này. Bạn vui lòng thử lại sau.'
 LIMIT_REPLY = 'Đã đạt giới hạn tra cứu cho yêu cầu này. Bạn vui lòng nêu lại nội dung cụ thể hơn.'
 TOOL_LIMIT_REPLY = 'Đã đạt giới hạn xử lý công cụ cho yêu cầu này. Bạn vui lòng nêu rõ lựa chọn cần kiểm tra.'
+REPEAT_REPLY = 'Mình đã dừng các lần tra cứu lặp lại. Bạn vui lòng xác nhận thông tin hoặc chọn rõ sản phẩm.'
 SUPPORT_REPLY = 'Mình hiện hỗ trợ tra đơn và tồn kho. Bạn vui lòng cung cấp mã đơn cùng số điện thoại, hoặc SKU/tên sản phẩm cần kiểm tra.'
 
 
@@ -146,6 +147,33 @@ def _execute_call(call, request, allowed_names, outcomes):
     return execute_tool(name, arguments)
 
 
+def _call_signature(call):
+    """Private request-local key: use the same normalization as actual tool matching."""
+    name, raw = call['function']['name'], call['function']['arguments']
+    tool = TOOL_REGISTRY.get(name)
+    validated = False
+    try:
+        if tool:
+            arguments = tool['schema'].model_validate_json(raw).model_dump()
+            validated = True
+        else:
+            arguments = json.loads(raw)
+    except (ValidationError, ValueError, TypeError):
+        try:
+            arguments = json.loads(raw)
+        except (ValueError, TypeError):
+            arguments = raw.strip()
+    if validated and name == 'check_inventory':
+        for field in ('product_name', 'color', 'size'):
+            if arguments[field] is not None:
+                arguments[field] = _fold(arguments[field])
+    # No signature, raw arguments or phone hashes are returned/logged.
+    try:
+        return name, json.dumps(arguments, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    except ValueError:
+        return name, raw.strip()
+
+
 def _run(message, client, max_steps, max_tools):
     client = client.with_options(max_retries=0)
     request = classify_intent(message, client=client)
@@ -157,7 +185,7 @@ def _run(message, client, max_steps, max_tools):
         allowed_names.add('lookup_order')
     tools = [tool for tool in FUNCTION_DEFINITIONS if tool['function']['name'] in allowed_names]
     messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': request.original_message}]
-    outcomes, seen_ids = [], set()
+    outcomes, seen_ids, seen_calls = [], set(), {}
     tool_executions = 0
     for _ in range(1, max_steps):
         answer = _model_message(client, messages, tools)
@@ -168,8 +196,12 @@ def _run(message, client, max_steps, max_tools):
         for call in assistant['tool_calls']:
             if tool_executions >= max_tools:
                 return (_render_reply(request, outcomes) + '\n' if outcomes else '') + TOOL_LIMIT_REPLY
+            signature = _call_signature(call)
+            if signature in seen_calls:
+                return (_render_reply(request, outcomes) + '\n' if outcomes else '') + REPEAT_REPLY
             tool_executions += 1
             outcome = _execute_call(call, request, allowed_names, outcomes)
+            seen_calls[signature] = outcome['code']
             outcomes.append(outcome)
             messages.append({'role': 'tool', 'tool_call_id': call['id'],
                              'content': json.dumps(outcome, ensure_ascii=False, separators=(',', ':'), allow_nan=False)})
