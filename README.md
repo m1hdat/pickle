@@ -2,11 +2,11 @@
 
 PickleHub là dự án học phần Agent Engineering, hướng đến xây dựng trợ lý hỗ trợ khách hàng bằng tiếng Việt cho một doanh nghiệp bán lẻ pickleball giả lập tại Việt Nam. Tên repository dự kiến: `picklehub-helpdesk-agent`.
 
-**Trạng thái hiện tại:** đã có catalog, dữ liệu nghiệp vụ, classifier, hai tool chỉ đọc và agent loop với execution safety (Task 4.2), được kiểm thử offline bằng model giả lập. Xem [báo cáo chất lượng](docs/data_quality_report.md). Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa chạy live FIT-AI/Qwen.
+**Trạng thái hiện tại:** đã có catalog, dữ liệu nghiệp vụ, classifier, hai tool, execution safety và offline integration/demo runner (Task 5.1). Xem [báo cáo chất lượng](docs/data_quality_report.md). Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa chạy live FIT-AI/Qwen.
 
 **Mốc hoàn thành dữ liệu:** đã hoàn tất thu thập, chuẩn hóa và chuẩn bị năm dataset cho ứng dụng: sản phẩm, biến thể, tồn kho giả lập, khách hàng hư cấu và đơn hàng giả lập. Đã kiểm tra quan hệ dữ liệu, khả năng sinh lại cùng kết quả và hoàn thành hai công cụ chỉ đọc. Harness Python đã có budget độc lập, phát hiện tool call lặp và trace metadata theo từng request.
 
-Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **293 test offline pass**. Validation dữ liệu có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
+Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **316 test offline pass**. Validation dữ liệu có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
 
 ## Doanh nghiệp và bài toán
 
@@ -42,6 +42,7 @@ Tên sản phẩm và mã đơn trong ví dụ chỉ minh họa cách khách hà
 - [x] Triển khai `check_inventory(sku, product_name, color, size, thickness_mm)` chỉ đọc, dùng tồn kho giả lập và yêu cầu làm rõ khi còn nhiều lựa chọn.
 - [x] Task 4.1: loop stateless, giới hạn cứng tổng số request, validated tool calling tuần tự/batch và test offline thứ tự message/tool_call_id.
 - [x] Task 4.2: budget LLM/tool độc lập, phát hiện call lặp/chu kỳ, termination reasons và trace không chứa dữ liệu khách. Chưa đối chiếu chi tiết với `s1_03`/`s1_04` vì không tìm thấy file ví dụ.
+- [x] Task 5.1: 13 kịch bản tích hợp trên record cục bộ, audit kích thước context và runner ba câu demo mặc định mock; không có kết quả live giả.
 - [ ] Chạy ba câu hỏi mẫu, lưu đầu ra thực tế vào `runs/buoi1.txt`.
 - [ ] Công bố dự án hoàn chỉnh trên repository GitHub công khai.
 
@@ -69,6 +70,8 @@ Mặc định tối đa **6 request LLM** (kể cả classification và request 
 Loop detection dùng tên tool + JSON arguments đã validate qua schema, sort key, bổ sung default/null và chuẩn hóa theo logic matching (phone/mã đơn/SKU, hoa thường/dấu tiếng Việt, số độ dày). Call thành công hoặc thất bại đã gặp được chặn trước dispatch tiếp theo; chu kỳ A → B → A dừng tại A thứ hai. Tham số khác có ý nghĩa vẫn được phép. Ngoại lệ hẹp: call trước trả `SKU_CONFIRMATION_REQUIRED` được thử lại khi một kết quả `ORDER_FOUND` đã xác minh mới cung cấp đúng SKU đó; trace ghi previous_result_code. Với arguments không hợp lệ, canonical JSON hoặc chuỗi lỗi đã strip được dùng để chặn lỗi lặp, không coi chúng là input hợp lệ. Quy tắc dựa trên các tool chỉ đọc cùng snapshot cache trong một request; chưa có retry planner hoặc xử lý nguồn dữ liệu thay đổi giữa các lần gọi.
 
 Các reason: `completed`, `clarification_required`, `step_budget_exceeded`, `tool_budget_exceeded`, `repeated_tool_call`, `invalid_tool_call`, `model_error`, `tool_error`. Invalid arguments có thể được model sửa ở lượt tiếp theo trong budget; lặp lại lỗi bị chặn. Lỗi model/tool kỹ thuật dừng ngay, không tự retry. Model được phép hoàn tất ở đúng request cuối cùng nếu đã trả final response hợp lệ. Hai budget cùng chạm giới hạn thì kiểm tra budget LLM trước lượt model kế tiếp; trong batch kiểm tra budget tool trước dispatch.
+
+Khi tool trả nhiều lựa chọn cần khách xác nhận, Python kết thúc ngay bằng câu hỏi làm rõ, không hỏi model thêm. Lịch sử assistant/tool chỉ giữ tool calls và kết quả cần thiết; không gửi lại preamble/diễn giải model cạnh tool calls.
 
 Trace là list metadata trả về cho caller, không tự ghi log/file: step tăng theo event, loại event/phase, tên tool allowlisted, status, result code, counters và reason. Không có message, arguments, phone, customer data, call ID, signature/hash identifier, exception text hoặc hidden reasoning. `usage` chỉ cộng các số `prompt_tokens`, `completion_tokens`, `total_tokens` mà SDK thực sự trả về; thiếu thì null. `reported_requests` cho biết số response có usage, nên tổng có thể chỉ là một phần, không phải ước tính. Usage trong test là số giả lập, không phải đo FIT-AI thật.
 
@@ -98,6 +101,38 @@ flowchart TD
 ```
 
 Cách đếm budget và nhận diện call lặp được định nghĩa trong Task 4.2 ở trên, có test offline xác minh counters và termination reasons. Chưa đối chiếu chi tiết với `s1_03`/`s1_04` khi chưa có file ví dụ gốc; sơ đồ không thay thế bằng chứng thực thi.
+
+## Task 5.1 – kiểm thử tích hợp và ba câu demo
+
+```powershell
+python -m pytest tests/test_offline_integration.py tests/test_demo.py -q
+python -m scripts.demo
+python -m scripts.demo --case 3
+```
+
+13 kịch bản tích hợp kiểm tra đơn hợp lệ/sai phone/thiếu phone/không tồn tại, còn/hết hàng, nhiều biến thể, order → inventory, lặp call, hai budget, yêu cầu không hỗ trợ và injection trong dữ liệu tool. Chỉ model boundary được script; classifier, registry, tools, business rules và JSON cục bộ chạy thật. Injection dùng bản sao record trong thư mục test tạm, không sửa dataset chuẩn. Pass ở đây chứng minh harness deterministic, không phải accuracy hoặc khả năng chống injection của Qwen.
+
+Runner xác minh record độc lập từ năm JSON trước khi chạy. Ba câu hiện tại:
+
+| Case | Câu hỏi khách hàng | Tool sequence | LLM mock / trần mỗi câu |
+| --- | --- | --- | --- |
+| 1 | Shop ơi, kiểm tra giúp mình đơn PH1001, số điện thoại đặt hàng là 0000000001. | lookup_order | 3 / 6 |
+| 2 | Shop còn Balo Kaiwin K-Pro màu Xanh Đen, bản freesize (SKU SKUfa2443e21b1ed96be2af) không? | check_inventory | 3 / 6 |
+| 3 | Shop tra giúp đơn PH1001, số đặt hàng 0000000001. Mình muốn mua lại đôi giày màu Trắng size 38 trong đơn, hiện còn không? | lookup_order → check_inventory | 4 / 6 |
+
+Facts mong đợi: PH1001 đã giao, hai dòng hàng tổng 2.169.000 VND; balo SKUfa2443e21b1ed96be2af có 4 đơn vị, giá 700.000 VND; giày SKU00390d35ebdb0cd8a4da màu Trắng/38 có quantity=0, giá hiện hành 1.469.000 VND. Phone chỉ là số thử nghiệm của khách hư cấu.
+
+MOCK là mặc định, không cần API key và không có network fallback. Report UTF-8 ở `.cache/demo_mock.json` chứa mode, budgets, expected local facts, verification, execution trace/usage và audit số ký tự mỗi request. Usage mock không phải số đo provider. Không ghi mock vào `runs/buoi1.txt`; CLI không cho đổi output mock sang file live.
+
+**Chỉ khi được chủ dự án cho phép live**, cấu hình biến môi trường `FITAI_API_KEY` tại máy, rồi chạy:
+
+```powershell
+python -m scripts.demo --live --case all
+```
+
+Lệnh live trên chưa được chạy trong Task 5.1. Không fallback sang mock; thiếu key/record sai thì dừng trước inference. Chỉ lượt live có request được thử mới append vào `runs/buoi1.txt`, có nhãn LIVE, timestamp, usage SDK nếu có và trạng thái verification; lỗi không giả làm thành công. Exit code khác 0 nếu demo không đạt kỳ vọng. Mỗi câu stateless, trần mặc định 6 request nên cả ba tối đa 18; số lượt live có thể khác script mock.
+
+Audit Unicode characters (JSON compact, không phải HTTP bytes/tokenizer Qwen): prompt classifier **438**, prompt agent **252**, cả hai tool definitions giảm **1.077 → 1.002** ký tự (75 ký tự, khoảng 7%). Test request làm rõ giảm **3 → 2** lượt; trường hợp model tự chọn ứng viên sai trước đây có thể dùng 4 lượt, nay dừng ở 2. Không resend assistant preamble thừa. Tool results vẫn whitelist fields, bound 5 candidates và serialize compact. Không thêm cache/framework. Output cap giữ 128/512 token; tối đa cấu hình 2.688 output token mỗi câu, không phải token sử dụng hay chi phí đo được. Chưa có Qwen token usage hoặc đơn giá để tính tiền.
 
 ## Nguồn và chiến lược dữ liệu
 
