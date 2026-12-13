@@ -120,6 +120,14 @@ def _assistant_calls(answer, seen_ids):
     return {'role': 'assistant', 'content': answer.content, 'tool_calls': calls}
 
 
+def _known_skus(request, outcomes):
+    known = {'SKU' + match.group()[3:].lower() for match in re.finditer(r'(?<!\w)SKU[a-f0-9]{20}(?!\w)', request.original_message, re.I)}
+    for item in outcomes:
+        if item['code'] == 'ORDER_FOUND' and item['ok']:
+            known.update(row['sku'] for row in item['data']['items'])
+    return known
+
+
 def _execute_call(call, request, allowed_names, outcomes):
     name, arguments = call['function']['name'], call['function']['arguments']
     if name not in allowed_names:
@@ -139,11 +147,7 @@ def _execute_call(call, request, allowed_names, outcomes):
         if any(item['code'] in ('AMBIGUOUS_PRODUCT', 'AMBIGUOUS_VARIANT') for item in outcomes):
             return result(False, 'CLARIFICATION_REQUIRED')
         if args.sku:
-            known_skus = {'SKU' + match.group()[3:].lower() for match in re.finditer(r'(?<!\w)SKU[a-f0-9]{20}(?!\w)', request.original_message, re.I)}
-            for item in outcomes:
-                if item['code'] == 'ORDER_FOUND' and item['ok']:
-                    known_skus.update(row['sku'] for row in item['data']['items'])
-            if args.sku not in known_skus:
+            if args.sku not in _known_skus(request, outcomes):
                 return result(False, 'SKU_CONFIRMATION_REQUIRED')
     return execute_tool(name, arguments)
 
@@ -294,11 +298,14 @@ def _run(message, client, max_steps, max_tools, state):
                 _event(state, 'tool', 'blocked', tool_name=name, reason='tool_budget_exceeded')
                 return _finish_with_results(state, 'tool_budget_exceeded', request, outcomes)
             signature = _call_signature(call)
-            if signature in seen_calls:
+            # The first call may have been rejected before an order supplied SKU evidence.
+            new_evidence = (name == 'check_inventory' and seen_calls.get(signature) == 'SKU_CONFIRMATION_REQUIRED'
+                            and json.loads(signature[1]).get('sku') in _known_skus(request, outcomes))
+            if signature in seen_calls and not new_evidence:
                 _event(state, 'tool', 'blocked', tool_name=name, previous_result_code=seen_calls[signature], reason='repeated_tool_call')
                 return _finish_with_results(state, 'repeated_tool_call', request, outcomes)
             state['tool_executions'] += 1
-            event = _event(state, 'tool', 'requested', tool_name=name)
+            event = _event(state, 'tool', 'requested', tool_name=name, previous_result_code=seen_calls.get(signature))
             try:
                 outcome = _execute_call(call, request, allowed_names, outcomes)
                 code = outcome['code']
