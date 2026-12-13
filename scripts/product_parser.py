@@ -40,6 +40,29 @@ def embedded_product(soup):
     return value
 
 
+def parse_variants(value):
+    if not isinstance(value, dict):
+        return [], {}, ['Variant payload missing or not an object']
+    axes = {}
+    for key in ('colors', 'sizes'):
+        axes[key] = [item.get('label') for item in value.get(key, []) if isinstance(item, dict)]
+    rows = value.get('matrix')
+    if not isinstance(rows, list):
+        return [], axes, ['No explicit variant matrix; combinations not generated']
+    variants = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('Malformed variant matrix row')
+        variants.append({
+            'source_variant_id': row.get('id'), 'variant_name': row.get('name'),
+            'color': row.get('color'), 'size': row.get('size'),
+            'thickness_mm': row.get('thickness_mm'), 'variant_price': row.get('price'),
+            # Source quantities are deliberately not collected or interpreted as inventory.
+            'availability_status': row.get('availability'),
+        })
+    return variants, axes, []
+
+
 def parse_product(html, source_url, collected_at):
     soup = BeautifulSoup(html, 'html.parser')
     nodes = list(structured_nodes(soup))
@@ -84,4 +107,6 @@ def parse_product(html, source_url, collected_at):
             record['specs'].setdefault(cells[0].get_text(' ', strip=True), cells[1].get_text(' ', strip=True))
     if embedded.get('price') != offers.get('price'):
         record['parser_warnings'].append('JSON-LD and embedded prices differ')
+    record['variants'], record['variant_axes'], warnings = parse_variants(embedded.get('variants'))
+    record['parser_warnings'].extend(warnings)
     return record
