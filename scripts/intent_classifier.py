@@ -27,20 +27,32 @@ class ClassificationError(RuntimeError):
     """Configuration, API, response or grounding failure; never an unknown intent."""
 
 
-def classify_intent(message: str) -> CustomerRequest:
-    """Return an untrusted routing hint, never ownership proof or action authorization."""
-    if not isinstance(message, str) or not message.strip():
-        raise ValueError('message must be a non-empty string')
+def create_client():
+    """Construct only; importing this module never contacts the model."""
     key = os.getenv('FITAI_API_KEY')
     if not key or not key.strip():
         raise ClassificationError('Missing FITAI_API_KEY')
+    return OpenAI(api_key=key, base_url=BASE_URL, max_retries=0, timeout=20.0)
+
+
+def _classification_response(client, message):
+    return client.chat.completions.create(
+        model=MODEL,
+        messages=[{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': message}],
+        response_format={'type': 'json_object'}, temperature=0, max_tokens=MAX_OUTPUT_TOKENS,
+    )
+
+
+def classify_intent(message: str, *, client=None) -> CustomerRequest:
+    """Return an untrusted routing hint, never ownership proof or action authorization."""
+    if not isinstance(message, str) or not message.strip():
+        raise ValueError('message must be a non-empty string')
     try:
-        with OpenAI(api_key=key, base_url=BASE_URL, max_retries=0, timeout=20.0) as client:
-            response = client.chat.completions.create(
-                model=MODEL,
-                messages=[{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': message}],
-                response_format={'type': 'json_object'}, temperature=0, max_tokens=MAX_OUTPUT_TOKENS,
-            )
+        if client is None:
+            with create_client() as session:
+                response = _classification_response(session, message)
+        else:
+            response = _classification_response(client.with_options(max_retries=0), message)
     except OpenAIError:
         # Upstream bodies and Pydantic errors may contain customer text or secrets.
         raise ClassificationError('Classification API request failed; no retry performed') from None
