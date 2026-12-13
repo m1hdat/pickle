@@ -2,9 +2,9 @@
 
 PickleHub là dự án học phần Agent Engineering, hướng đến xây dựng trợ lý hỗ trợ khách hàng bằng tiếng Việt cho một doanh nghiệp bán lẻ pickleball giả lập tại Việt Nam. Tên repository dự kiến: `picklehub-helpdesk-agent`.
 
-**Trạng thái hiện tại:** Phase 1 – thu thập và chuẩn bị dữ liệu sản phẩm. Đã xây pipeline Python và kiểm thử offline; xem [báo cáo chất lượng](docs/data_quality_report.md) để biết kết quả snapshot thực tế. Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa triển khai Helpdesk Agent hay tích hợp LLM.
+**Trạng thái hiện tại:** đã có catalog thu thập và dữ liệu nghiệp vụ giả lập trong một thư mục `data/`. Đã xây pipeline Python, generator xác định được và kiểm thử offline; xem [báo cáo chất lượng](docs/data_quality_report.md) để biết kết quả snapshot thực tế. Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa triển khai Helpdesk Agent hay tích hợp LLM.
 
-Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu và chạy **54 test offline**. Validation có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
+Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **103 test offline pass**. Validation có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
 
 ## Doanh nghiệp và bài toán
 
@@ -75,11 +75,48 @@ Pipeline dài hạn dự kiến:
 `Discovery → Extraction → Cleaning → Normalization → Validation → Business Data Generation`
 
 - **Dữ liệu thu thập:** giữ URL nguồn, thời điểm thu thập và dấu vết biến đổi; không coi giá hoặc tình trạng trên website là tồn kho của PickleHub.
-- **Dữ liệu tổng hợp:** khách hàng, đơn hàng, dòng sản phẩm trong đơn, số lượng tồn kho và ticket hỗ trợ đều là dữ liệu giả lập. Sẽ tạo bằng script Python xác định được kết quả khi chạy lại, dùng seed cố định nếu cần ngẫu nhiên.
-- **Phân biệt nguồn gốc:** khi triển khai sẽ tách dữ liệu thu thập và dữ liệu tổng hợp, gắn nhãn nguồn gốc rõ ràng và kiểm tra liên kết giữa sản phẩm, đơn hàng và tồn kho.
+- **Dữ liệu tổng hợp:** khách hàng, đơn hàng, dòng sản phẩm trong đơn, số lượng tồn kho và ticket hỗ trợ đều là dữ liệu giả lập. Inventory, khách hàng và đơn hàng đã được tạo bằng Python với seed/ngày tham chiếu cố định; ticket chưa triển khai.
+- **Phân biệt nguồn gốc:** mọi dataset ứng dụng nằm trực tiếp trong `data/`; nguồn gốc collected/derived/synthetic được ghi trong từ điển dữ liệu và kiểm tra bằng khóa ngoại.
 - **Chính sách kinh doanh:** thiết kế riêng cho PickleHub; không mặc định sử dụng chính sách đổi trả hoặc bảo hành của doanh nghiệp tham khảo.
 
-Buổi 1 dự kiến dùng JSON giả lập nhỏ cho hai công cụ chỉ đọc. Catalog nguồn thu thập ở Phase 1 không phải dữ liệu đơn hàng hay tồn kho PickleHub; chưa tạo dữ liệu nghiệp vụ giả lập.
+Buổi 1 dự kiến dùng JSON giả lập nhỏ cho hai công cụ chỉ đọc. Catalog thu thập và dữ liệu nghiệp vụ giả lập đã sẵn sàng; công cụ tra cứu chưa được triển khai.
+
+## Dữ liệu nghiệp vụ và cấu trúc tối giản
+
+```text
+data/
+  products.json
+  product_variants.json
+  inventory.json
+  customers.json
+  orders.json
+.cache/                 # ignored: HTML, HTTP cache, checkpoint, thống kê trung gian
+scripts/                # collection, cleaning, generation, validation
+tests/
+docs/
+```
+
+`products.json` và `product_variants.json` là facts thu thập, giữ nguyên ID/SKU và nội dung. Ba file còn lại là **dữ liệu giả lập**: 3.169 hàng tồn kho, 100 khách và 250 đơn với 648 dòng hàng nhúng. Không có file `order_items.json`. Metadata chất lượng không phục vụ ứng dụng được chuyển vào `.cache/`; báo cáo đọc được vẫn ở `docs/`.
+
+```powershell
+# Sinh lại dữ liệu nghiệp vụ, không truy cập mạng hoặc sửa catalog
+.\.venv\Scripts\python.exe -m scripts.generate_mock_data
+
+# Cấu hình tường minh; mặc định chính là các giá trị này
+.\.venv\Scripts\python.exe -m scripts.generate_mock_data --seed 2705 --reference-date 2026-12-13 --customers 100 --orders 250
+
+# Validate cả năm dataset; không cần crawler cache
+.\.venv\Scripts\python.exe -m scripts.validate_business_data
+
+# Kiểm tra khớp giá với snapshot catalog khi vừa sinh dữ liệu và cập nhật tài liệu
+.\.venv\Scripts\python.exe -m scripts.validate_business_data --verify-catalog-prices --update-docs
+```
+
+Generator dùng `random.Random` riêng theo seed và thành phần; không cần Faker hay dependency mới. Chạy lại cùng catalog, seed, ngày tham chiếu và counts cho JSON giống từng byte trên cùng môi trường Python. Mặc định ngày tham chiếu cố định, không dùng ngày hệ thống. Tất cả ba dataset được validate trong bộ nhớ trước khi thay file đầu ra; từng file được ghi atomic. Không chạy đồng thời nhiều generator. Đây chưa phải transaction cho cả ba file: nếu máy dừng giữa các lần thay file, chạy lại cùng cấu hình rồi validate.
+
+Tồn kho là snapshot giả lập hiện tại, không suy từ trạng thái website và không trừ bằng các đơn lịch sử. Số điện thoại có dạng `0000000001`: namespace thử nghiệm của dự án, không phải số di động để liên hệ/OTP. Giá mua lịch sử được lưu cùng nguồn giá và timestamp catalog; không tính lại tổng đơn bằng giá hiện tại. Thiếu giá SKU thì áp dụng chính sách giá cha của PickleHub cho dữ liệu giả lập, không tuyên bố website bán mọi biến thể cùng giá.
+
+Thống kê thực đo: 475 SKU hết hàng, 632 SKU ít hàng (1–5), 2.062 SKU bình thường; 15 khách chưa có đơn, 73 khách mua nhiều lần. [Từ điển dữ liệu và 10 câu hỏi demo](docs/data_dictionary.md), [báo cáo đầy đủ](docs/data_quality_report.md). Các thao tác lookup và agent chưa triển khai.
 
 ## Pipeline dữ liệu – cài đặt và chạy
 
@@ -115,7 +152,7 @@ Chạy từng bước hoặc chạy lại offline:
 
 Thử một sản phẩm bằng `python -m scripts.crawl_products --url https://vinapickleball.vn/vot-pickleball-gamicy-burning-t700.html` trong môi trường đã cài dependency. Có thể lặp `--url` cho mẫu năm sản phẩm. Lệnh này thay `products_raw.json` bằng snapshot mẫu; chạy lại toàn bộ extraction trước khi tạo báo cáo độ phủ cuối cùng.
 
-Cache và checkpoint nằm trong `.cache/crawler/`, bị Git loại trừ. Khi gián đoạn, chạy lại lệnh cũ để tái sử dụng trang đã tải; extraction sẽ parse lại cache để nhận các sửa lỗi parser. `--offline` cần cache tại máy; clone repository chỉ có processed facts nên không thể tự tái tạo raw offline.
+Cache và checkpoint nằm trong `.cache/crawler/`, bị Git loại trừ. Khi gián đoạn, chạy lại lệnh cũ để tái sử dụng trang đã tải; extraction sẽ parse lại cache để nhận các sửa lỗi parser. `--offline` cần cache tại máy; clone repository có năm dataset ứng dụng nhưng không có cache nên không thể tự tái tạo extraction offline.
 
 Đọc JSON bằng editor UTF-8 hoặc PowerShell:
 
@@ -158,9 +195,9 @@ Thứ tự chi tiết sau Buổi 1 sẽ theo yêu cầu học phần; đây là 
 
 ## Cấu trúc và trạng thái triển khai
 
-Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/` cho facts đã chuẩn hóa. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
+Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/` cho đúng năm dataset ứng dụng, `.cache/` cho artifact cục bộ. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
 
-Đã có schema **sản phẩm/biến thể**, không phải schema intent của Buổi 1. Chưa có công cụ tra đơn/tồn kho, dữ liệu nghiệp vụ giả lập, intent classification, LLM integration, agent loop, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên vẫn phản ánh đúng phần chưa hoàn thành.
+Đã có schema **sản phẩm/biến thể**, không phải schema intent của Buổi 1. Chưa có công cụ tra đơn/tồn kho, intent classification, LLM integration, agent loop, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên vẫn phản ánh đúng phần chưa hoàn thành.
 
 ## Tuyên bố độc lập
 

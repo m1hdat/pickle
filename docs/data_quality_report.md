@@ -187,3 +187,41 @@ Báo cáo sinh từ snapshot thực tế bằng `python -m scripts.validate_data
 - `shoe`: [Giày Beyono Pick](https://vinapickleball.vn/giay-beyono-pick.html), ID `P0441d8b2abcd136fe629`, giá 670000 VND.
 - `sportswear`: [Áo Thể Thao Bulbal Phonix Nữ](https://vinapickleball.vn/ao-the-thao-bulbal-phonix-nu.html), ID `P01caed2e225dfbe4e50a`, giá 198000 VND.
 - `training_equipment`: [Bộ tập đa năng Kingtek K-SpinX Pro](https://vinapickleball.vn/bo-tap-da-nang-kingtek-k-spinx-pro.html), ID `P3ef93110ea210bc1f5b9`, giá 2350000 VND.
+
+<!-- BUSINESS_DATA_START -->
+## Dữ liệu nghiệp vụ giả lập – thống kê thực đo
+
+Ngày tham chiếu: `2026-12-13`. Số liệu tính từ năm JSON trong `data/`.
+
+| Chỉ số | Số lượng |
+| --- | ---: |
+| products | 255 |
+| variants | 3169 |
+| inventory | 3169 |
+| customers | 100 |
+| orders | 250 |
+| order_items | 648 |
+| customers_without_orders | 15 |
+| repeat_customers | 73 |
+| fully_out_of_stock_products | 4 |
+| mixed_stock_products | 163 |
+| orders_with_currently_out_of_stock_items | 81 |
+
+| Tồn kho | SKU | % |
+| --- | ---: | ---: |
+| out_of_stock | 475 | 14.99 |
+| low_stock | 632 | 19.94 |
+| normal_stock | 2062 | 65.07 |
+
+| Trạng thái đơn | Số lượng |
+| --- | ---: |
+| cancelled | 17 |
+| confirmed | 37 |
+| delivered | 131 |
+| pending | 22 |
+| shipping | 43 |
+
+Nguồn giá dòng đơn: `{'product.sale_price': 648}`. Khoảng tổng đơn: `[135000, 14364000]` VND.
+
+Tất cả khách/đơn/số lượng kho là giả lập. Giá lịch sử được gán từ catalog snapshot, không phải dữ liệu giao dịch thực tế của website. Không trừ tồn kho hiện tại bằng các đơn lịch sử. Validator kiểm tra schema, uniqueness, khóa ngoại, coverage SKU, tổng tiền, trạng thái và thời gian.
+<!-- BUSINESS_DATA_END -->

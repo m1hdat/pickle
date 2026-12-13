@@ -31,22 +31,15 @@ Chi tiết quy tắc và kết quả thực thi được bổ sung trong `data_d
 
 ## Bằng chứng thực thi và tái lập
 
-- Đã thử một sản phẩm, sau đó năm sản phẩm ở năm danh mục trước khi thu thập toàn bộ.
-- Đã đối chiếu tên/giá của tám mẫu đại diện với h1 và data-product-price trong HTML; xem `collection_review.md`. Đã kiểm tra thêm ba trang khuyến mãi và sửa cách tách giá gốc/giá đang bán.
-- Bộ test offline cuối: **54 passed**, chặn mọi request thật trong test bằng fixture. Bao gồm giá Việt Nam, đơn vị, null, URL/sitemap, ma trận biến thể, ID ổn định, schema, khóa ngoại, retry, robots và ghi atomic trên Windows.
-- Đã chạy `python -m scripts.run_pipeline --offline` thành công sau cleaning cuối. SHA-256 trước/sau giống hệt cho cả ba file processed và hai báo cáo (`data_quality_report.md`, `collection_review.md`). Đây là bằng chứng idempotency trên cùng snapshot, không phải cam kết website không đổi.
-- SHA-256 `products.json`: `2366255b3e5d4ff4fe26c6664ed086688d5d0bb44ebe4d045b0fea5720216382`.
-- SHA-256 `product_variants.json`: `f7905b325d332b5201126031262606df87c8505ebd8c33745c81fd52eec24d7b`.
+Pha thu thập đã thử một sản phẩm, năm sản phẩm đa danh mục, rồi toàn bộ danh sách. Đã đối chiếu tám mẫu và ba trang khuyến mãi; test nền tảng khi đó có 54 ca pass. Xem collection_review.md và data_quality_report.md.
 
-Có thể kiểm tra lại bằng `Get-FileHash data/*.json -Algorithm SHA256`, chạy pipeline offline rồi so kết quả. Cache chỉ nằm tại máy đã crawl; người clone repository cần tải nguồn một lần trước khi replay. Khi website/điều khoản hoặc parser thay đổi, phải kiểm tra lại độ phủ và mẫu nguồn.
+Trong pha chuẩn bị nghiệp vụ, **không truy cập lại website**. Đã chuyển 579 artifact/cache sang `.cache/crawler/`, hai catalog sang `data/`, bản thống kê JSON sang cache và các script thử nghiệm cũ sang `.cache/legacy_scripts/`. Thư mục cũ rỗng được bỏ; nội dung nguồn và ID/SKU không đổi. Khối bằng chứng trùng lặp trong tài liệu này đã được gộp.
 
-## Bằng chứng thực thi và tái lập
+Đã replay pipeline hoàn toàn offline với request mạng bị chặn, kiểm tra checksum catalog không thay đổi. SHA-256:
 
-- Đã thử một sản phẩm, sau đó năm sản phẩm ở năm danh mục trước khi thu thập toàn bộ.
-- Đã đối chiếu tên/giá của tám mẫu đại diện với h1 và data-product-price trong HTML; xem `collection_review.md`. Đã kiểm tra thêm ba trang khuyến mãi và sửa cách tách giá gốc/giá đang bán.
-- Bộ test offline cuối: **54 passed**, chặn mọi request thật trong test bằng fixture. Bao gồm giá Việt Nam, đơn vị, null, URL/sitemap, ma trận biến thể, ID ổn định, schema, khóa ngoại, retry, robots và ghi atomic trên Windows.
-- Đã chạy `python -m scripts.run_pipeline --offline` thành công sau cleaning cuối. SHA-256 trước/sau giống hệt cho cả ba file processed và hai báo cáo (`data_quality_report.md`, `collection_review.md`). Đây là bằng chứng idempotency trên cùng snapshot, không phải cam kết website không đổi.
-- SHA-256 `products.json`: `2366255b3e5d4ff4fe26c6664ed086688d5d0bb44ebe4d045b0fea5720216382`.
-- SHA-256 `product_variants.json`: `f7905b325d332b5201126031262606df87c8505ebd8c33745c81fd52eec24d7b`.
+- `data/products.json`: `2366255b3e5d4ff4fe26c6664ed086688d5d0bb44ebe4d045b0fea5720216382`.
+- `data/product_variants.json`: `f7905b325d332b5201126031262606df87c8505ebd8c33745c81fd52eec24d7b`.
 
-Có thể kiểm tra lại bằng `Get-FileHash data/*.json -Algorithm SHA256`, chạy pipeline offline rồi so kết quả. Cache chỉ nằm tại máy đã crawl; người clone repository cần tải nguồn một lần trước khi replay. Khi website/điều khoản hoặc parser thay đổi, phải kiểm tra lại độ phủ và mẫu nguồn.
+Pipeline tiếp tục dùng `.cache/crawler/` cho HTTP cache/checkpoint/raw, `data/` chỉ chứa năm dataset ứng dụng. Báo cáo chất lượng catalog giữ lại block thống kê nghiệp vụ khi chạy lại. Generator/test nghiệp vụ không cần HTTP cache; clone repository có thể validate năm file ngay sau cài dependency. Để replay extraction offline cần cache ở máy đã thu thập; nếu thiếu cache, lệnh dừng thay vì tải mạng. Không dùng lệnh refresh trong pha chuẩn bị nghiệp vụ này.
+
+Kiểm tra cuối pha: **103 test offline pass**. Sau một lần replay pipeline từ cache và hai lần chạy generator mặc định, checksum cả năm dataset giữ nguyên. Request mạng bị chặn trong kiểm tra; catalog thu thập khớp checksum trước refactor. Kết quả validation nghiệp vụ không có lỗi; 27 cảnh báo thông số catalog vẫn được giữ nguyên, không tự điền giá trị thiếu. Chi tiết giả định, giá lịch sử và demo nằm trong data_dictionary.md.
