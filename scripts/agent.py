@@ -2,11 +2,10 @@
 import json
 import re
 
-from openai import OpenAIError
 from pydantic import ValidationError
 
 from scripts.helpdesk_tools import _fold, result
-from scripts.intent_classifier import ClassificationError, MODEL, classify_intent, create_client
+from scripts.intent_classifier import MODEL, classify_intent, create_client
 from scripts.schemas import CheckInventoryArgs, LookupOrderArgs
 from scripts.tool_registry import FUNCTION_DEFINITIONS, TOOL_REGISTRY, execute_tool
 
@@ -24,9 +23,11 @@ REPEAT_REPLY = 'Mình đã dừng các lần tra cứu lặp lại. Bạn vui l�
 SUPPORT_REPLY = 'Mình hiện hỗ trợ tra đơn và tồn kho. Bạn vui lòng cung cấp mã đơn cùng số điện thoại, hoặc SKU/tên sản phẩm cần kiểm tra.'
 
 
-def _model_message(client, messages, tools):
+def _model_message(client, messages, tools, on_response=None):
     options = {'tools': tools, 'tool_choice': 'auto'} if tools else {}
     response = client.chat.completions.create(model=MODEL, messages=messages, temperature=0, max_tokens=512, **options)
+    if on_response is not None:
+        on_response(response)
     if len(response.choices) != 1:
         raise ValueError('Expected one model choice')
     choice = response.choices[0]
@@ -174,53 +175,174 @@ def _call_signature(call):
         return name, raw.strip()
 
 
-def _run(message, client, max_steps, max_tools):
-    client = client.with_options(max_retries=0)
-    request = classify_intent(message, client=client)
+TRACE_CODES = frozenset({
+    'ORDER_FOUND', 'IN_STOCK', 'OUT_OF_STOCK', 'AMBIGUOUS_PRODUCT', 'AMBIGUOUS_VARIANT',
+    'ORDER_VERIFICATION_FAILED', 'UNVERIFIED_IDENTIFIERS', 'PRODUCT_NOT_FOUND', 'VARIANT_NOT_FOUND',
+    'INVALID_ARGUMENTS', 'UNKNOWN_TOOL', 'SKU_CONFIRMATION_REQUIRED', 'CLARIFICATION_REQUIRED',
+    'TOOL_ERROR', 'DATA_UNAVAILABLE',
+})
+STOP_REPLIES = {'step_budget_exceeded': LIMIT_REPLY, 'tool_budget_exceeded': TOOL_LIMIT_REPLY,
+                'repeated_tool_call': REPEAT_REPLY}
+
+
+def _event(state, kind, status, *, phase=None, tool_name=None, result_code=None, previous_result_code=None, reason=None):
+    """Metadata allowlist: never record arguments, content, call IDs or error text."""
+    entry = {'step': len(state['trace']) + 1, 'event': kind, 'status': status,
+             'llm_requests': state['llm_requests'], 'tool_executions': state['tool_executions']}
+    if phase:
+        entry['phase'] = phase
+    if tool_name is not None:
+        entry['tool_name'] = tool_name if tool_name in TOOL_REGISTRY else 'unregistered'
+    if result_code in TRACE_CODES:
+        entry['result_code'] = result_code
+    if previous_result_code in TRACE_CODES:
+        entry['previous_result_code'] = previous_result_code
+    if reason:
+        entry['termination_reason'] = reason
+    state['trace'].append(entry)
+    return entry
+
+
+def _observe_usage(state, event, response):
+    usage = getattr(response, 'usage', None)
+    counters = {}
+    for name in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+        value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+        counters[name] = value if type(value) is int and value >= 0 else None
+    event['usage'] = counters
+    if any(value is not None for value in counters.values()):
+        state['usage']['reported_requests'] += 1
+        for name, value in counters.items():
+            if value is not None:
+                state['usage'][name] = (state['usage'][name] or 0) + value
+
+
+def _finish(state, reason, answer):
+    _event(state, 'termination', 'completed' if reason == 'completed' else 'stopped', reason=reason)
+    return {'answer': answer, 'termination_reason': reason, **state}
+
+
+def _finish_with_results(state, reason, request, outcomes):
+    try:
+        answer = _render_reply(request, outcomes)
+    except (KeyError, TypeError, ValueError):
+        return _finish(state, 'tool_error', SAFE_REPLY)
+    if reason in STOP_REPLIES:
+        answer = (answer + '\n' if outcomes else '') + STOP_REPLIES[reason]
+    return _finish(state, reason, answer)
+
+
+def _completion_reason(request, outcomes):
+    if not outcomes:
+        return 'completed' if request.intent in ('product_consultation', 'return_request', 'warranty_request') else 'clarification_required'
+    code = outcomes[-1]['code']
+    if code in ('INVALID_ARGUMENTS', 'UNKNOWN_TOOL'):
+        return 'invalid_tool_call'
+    if code in ('ORDER_FOUND', 'IN_STOCK', 'OUT_OF_STOCK'):
+        return 'completed'
+    return 'clarification_required'
+
+
+def _run(message, client, max_steps, max_tools, state):
+    try:
+        client = client.with_options(max_retries=0)
+    except Exception:
+        return _finish(state, 'model_error', SAFE_REPLY)
+    if state['llm_requests'] >= max_steps:
+        return _finish(state, 'step_budget_exceeded', LIMIT_REPLY)
+    state['llm_requests'] += 1
+    event = _event(state, 'model', 'requested', phase='classification')
+    try:
+        request = classify_intent(message, client=client, on_response=lambda response: _observe_usage(state, event, response))
+        event['status'] = 'completed'
+    except Exception:
+        event['status'] = 'error'
+        return _finish(state, 'model_error', SAFE_REPLY)
     direct = _direct_reply(request)
     if direct:
-        return direct
+        return _finish(state, _completion_reason(request, []), direct)
     allowed_names = {'check_inventory'}
     if request.order_id and request.phone:
         allowed_names.add('lookup_order')
     tools = [tool for tool in FUNCTION_DEFINITIONS if tool['function']['name'] in allowed_names]
     messages = [{'role': 'system', 'content': SYSTEM_PROMPT}, {'role': 'user', 'content': request.original_message}]
     outcomes, seen_ids, seen_calls = [], set(), {}
-    tool_executions = 0
-    for _ in range(1, max_steps):
-        answer = _model_message(client, messages, tools)
+    while True:
+        if state['llm_requests'] >= max_steps:
+            return _finish_with_results(state, 'step_budget_exceeded', request, outcomes)
+        if state['tool_executions'] >= max_tools:
+            return _finish_with_results(state, 'tool_budget_exceeded', request, outcomes)
+        state['llm_requests'] += 1
+        event = _event(state, 'model', 'requested', phase='selection')
+        try:
+            answer = _model_message(client, messages, tools, on_response=lambda response: _observe_usage(state, event, response))
+            event['status'] = 'completed'
+        except Exception:
+            event['status'] = 'error'
+            return _finish(state, 'model_error', SAFE_REPLY)
         if not answer.tool_calls:
-            return _render_reply(request, outcomes)
-        assistant = _assistant_calls(answer, seen_ids)
+            return _finish_with_results(state, _completion_reason(request, outcomes), request, outcomes)
+        try:
+            assistant = _assistant_calls(answer, seen_ids)
+        except (ValueError, TypeError, AttributeError):
+            event['status'] = 'error'
+            return _finish(state, 'invalid_tool_call', SAFE_REPLY)
         messages.append(assistant)
         for call in assistant['tool_calls']:
-            if tool_executions >= max_tools:
-                return (_render_reply(request, outcomes) + '\n' if outcomes else '') + TOOL_LIMIT_REPLY
+            name = call['function']['name']
+            if state['tool_executions'] >= max_tools:
+                _event(state, 'tool', 'blocked', tool_name=name, reason='tool_budget_exceeded')
+                return _finish_with_results(state, 'tool_budget_exceeded', request, outcomes)
             signature = _call_signature(call)
             if signature in seen_calls:
-                return (_render_reply(request, outcomes) + '\n' if outcomes else '') + REPEAT_REPLY
-            tool_executions += 1
-            outcome = _execute_call(call, request, allowed_names, outcomes)
+                _event(state, 'tool', 'blocked', tool_name=name, previous_result_code=seen_calls[signature], reason='repeated_tool_call')
+                return _finish_with_results(state, 'repeated_tool_call', request, outcomes)
+            state['tool_executions'] += 1
+            event = _event(state, 'tool', 'requested', tool_name=name)
+            try:
+                outcome = _execute_call(call, request, allowed_names, outcomes)
+                code = outcome['code']
+                if code not in TRACE_CODES:
+                    raise ValueError('Unexpected tool result code')
+                content = json.dumps(outcome, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+            except Exception:
+                event['status'] = 'error'
+                return _finish(state, 'tool_error', SAFE_REPLY)
+            event['result_code'] = code
+            event['status'] = 'completed' if outcome['ok'] else 'rejected'
             seen_calls[signature] = outcome['code']
             outcomes.append(outcome)
             messages.append({'role': 'tool', 'tool_call_id': call['id'],
-                             'content': json.dumps(outcome, ensure_ascii=False, separators=(',', ':'), allow_nan=False)})
-    # Do not exceed the hard model-request budget just to generate final prose.
-    return (_render_reply(request, outcomes) + '\n' if outcomes else '') + LIMIT_REPLY
+                             'content': content})
+            if code in ('TOOL_ERROR', 'DATA_UNAVAILABLE'):
+                event['status'] = 'error'
+                return _finish(state, 'tool_error', SAFE_REPLY)
 
 
-def run_agent(message: str, *, client=None, max_steps=MAX_STEPS, max_tools=MAX_TOOLS) -> str:
-    """A fresh request; injected clients remain owned by the caller. No live calls at import."""
+def run_agent_detailed(message: str, *, client=None, max_steps=MAX_STEPS, max_tools=MAX_TOOLS) -> dict:
+    """A fresh request with metadata-only traces; caller owns injected clients."""
     if not isinstance(message, str) or not message.strip():
         raise ValueError('message must be a non-empty string')
-    if type(max_steps) is not int or max_steps < 1:
-        raise ValueError('max_steps must be a positive integer')
+    if type(max_steps) is not int or max_steps < 0:
+        raise ValueError('max_steps must be a non-negative integer')
     if type(max_tools) is not int or max_tools < 0:
         raise ValueError('max_tools must be a non-negative integer')
+    state = {'llm_requests': 0, 'tool_executions': 0,
+             'usage': {'prompt_tokens': None, 'completion_tokens': None, 'total_tokens': None, 'reported_requests': 0},
+             'trace': []}
+    if max_steps == 0:
+        return _finish(state, 'step_budget_exceeded', LIMIT_REPLY)
+    if max_tools == 0:
+        return _finish(state, 'tool_budget_exceeded', TOOL_LIMIT_REPLY)
     try:
         if client is None:
             with create_client() as session:
-                return _run(message, session, max_steps, max_tools)
-        return _run(message, client, max_steps, max_tools)
-    except (ClassificationError, OpenAIError, ValueError, TypeError, AttributeError, KeyError):
-        return SAFE_REPLY
+                return _run(message, session, max_steps, max_tools, state)
+        return _run(message, client, max_steps, max_tools, state)
+    except Exception:
+        return _finish(state, 'model_error', SAFE_REPLY)
+
+
+def run_agent(message: str, *, client=None, max_steps=MAX_STEPS, max_tools=MAX_TOOLS) -> str:
+    """Backward-compatible text-only entry point; no trace is logged or persisted."""
+    return run_agent_detailed(message, client=client, max_steps=max_steps, max_tools=max_tools)['answer']

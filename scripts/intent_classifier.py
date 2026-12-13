@@ -43,7 +43,7 @@ def _classification_response(client, message):
     )
 
 
-def classify_intent(message: str, *, client=None) -> CustomerRequest:
+def classify_intent(message: str, *, client=None, on_response=None) -> CustomerRequest:
     """Return an untrusted routing hint, never ownership proof or action authorization."""
     if not isinstance(message, str) or not message.strip():
         raise ValueError('message must be a non-empty string')
@@ -56,6 +56,8 @@ def classify_intent(message: str, *, client=None) -> CustomerRequest:
     except OpenAIError:
         # Upstream bodies and Pydantic errors may contain customer text or secrets.
         raise ClassificationError('Classification API request failed; no retry performed') from None
+    if on_response is not None:
+        on_response(response)
     if len(response.choices) != 1 or response.choices[0].finish_reason != 'stop':
         raise ClassificationError('Missing or incomplete classification response')
     answer = response.choices[0].message
