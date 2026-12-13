@@ -3,7 +3,7 @@ from datetime import date
 import re
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, PrivateAttr, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, PrivateAttr, field_validator, model_validator
 
 Category = Literal['paddle', 'ball', 'shoe', 'sportswear', 'bag', 'backpack', 'accessory', 'training_equipment']
 Availability = Literal['in_stock', 'out_of_stock', 'preorder', 'backorder', 'discontinued']
@@ -31,6 +31,18 @@ class CustomerRequest(BaseModel):
     def original_message(self) -> str | None:
         """Local context for later tools; excluded from model JSON/schema."""
         return self._original_message
+
+
+class LookupOrderArgs(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    order_id: str
+    phone: str
+
+    @model_validator(mode='after')
+    def validate_identifiers(self):
+        request = CustomerRequest(intent='order_tracking', order_id=self.order_id, phone=self.phone)
+        self.order_id, self.phone = request.order_id, request.phone
+        return self
 
 
 class Product(BaseModel):
