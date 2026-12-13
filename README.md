@@ -36,7 +36,8 @@ Tên sản phẩm và mã đơn trong ví dụ chỉ minh họa cách khách hà
 ## Checklist Buổi 1 – Minimal Helpdesk Agent
 
 - [x] Định nghĩa doanh nghiệp giả lập và năm loại yêu cầu phổ biến trong `README.md`.
-- [ ] Định nghĩa schema Pydantic gồm `intent`, `order_id` và `phone`.
+- [x] Định nghĩa `CustomerRequest` Pydantic gồm `intent`, `order_id` và `phone`.
+- [x] Implement `classify_intent(message)` bằng OpenAI-compatible SDK, xác thực identifier với tin nhắn gốc và kiểm thử phản hồi LLM giả lập; chưa chạy live FIT-AI/Qwen. Dùng `FITAI_API_KEY`, tối đa một request, không tự retry, output tối đa 128 token.
 - [ ] Triển khai công cụ tra cứu đơn hàng chỉ đọc từ JSON giả lập.
 - [ ] Triển khai công cụ tra cứu tồn kho chỉ đọc từ JSON giả lập.
 - [ ] Triển khai agent loop có giới hạn bước và phát hiện vòng lặp, dựa trên ví dụ học phần `s1_03` và `s1_04`.
