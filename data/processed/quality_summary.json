@@ -1,0 +1,367 @@
+{
+  "discovered_urls": 255,
+  "extracted_products": 255,
+  "failed_extractions": 0,
+  "unique_products": 255,
+  "variants": 3169,
+  "category_counts": {
+    "accessory": 30,
+    "backpack": 7,
+    "bag": 9,
+    "ball": 13,
+    "paddle": 43,
+    "shoe": 68,
+    "sportswear": 84,
+    "training_equipment": 1
+  },
+  "brand_counts": {
+    "(missing)": 15,
+    "Beyono": 35,
+    "Bulbal": 13,
+    "Donex": 2,
+    "Egan": 10,
+    "Facolos": 5,
+    "Gamicy": 4,
+    "Geru": 2,
+    "Iwin": 12,
+    "Jogarbola": 15,
+    "Just Play": 12,
+    "Kaiwin": 16,
+    "Kamito": 17,
+    "Kingtek": 1,
+    "Lefus": 4,
+    "Lotto": 7,
+    "Mira": 5,
+    "PTA": 4,
+    "Peak": 6,
+    "Promax": 6,
+    "Riki": 9,
+    "Spinnix": 8,
+    "Wika": 29,
+    "Wilwol": 6,
+    "Zocker": 12
+  },
+  "missing_rates": {
+    "source_product_id": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "source_sku": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "name": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "brand": {
+      "missing": 15,
+      "total": 255,
+      "percent": 5.88
+    },
+    "category": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "subcategory": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "original_price": {
+      "missing": 250,
+      "total": 255,
+      "percent": 98.04
+    },
+    "sale_price": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "currency": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "availability_status": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    },
+    "image_urls": {
+      "missing": 0,
+      "total": 255,
+      "percent": 0.0
+    }
+  },
+  "spec_missing_rates": {
+    "paddle": {
+      "surface_material": {
+        "missing": 18,
+        "total": 43,
+        "percent": 41.86
+      },
+      "core_material": {
+        "missing": 20,
+        "total": 43,
+        "percent": 46.51
+      },
+      "thickness_mm": {
+        "missing": 22,
+        "total": 43,
+        "percent": 51.16
+      },
+      "weight_g": {
+        "missing": 43,
+        "total": 43,
+        "percent": 100.0
+      },
+      "length_mm": {
+        "missing": 32,
+        "total": 43,
+        "percent": 74.42
+      },
+      "width_mm": {
+        "missing": 32,
+        "total": 43,
+        "percent": 74.42
+      },
+      "handle_length_mm": {
+        "missing": 31,
+        "total": 43,
+        "percent": 72.09
+      },
+      "grip_circumference_mm": {
+        "missing": 33,
+        "total": 43,
+        "percent": 76.74
+      },
+      "paddle_shape": {
+        "missing": 38,
+        "total": 43,
+        "percent": 88.37
+      },
+      "balance": {
+        "missing": 43,
+        "total": 43,
+        "percent": 100.0
+      },
+      "playing_style": {
+        "missing": 42,
+        "total": 43,
+        "percent": 97.67
+      },
+      "recommended_skill_level": {
+        "missing": 43,
+        "total": 43,
+        "percent": 100.0
+      }
+    },
+    "shoe": {
+      "upper_material": {
+        "missing": 27,
+        "total": 68,
+        "percent": 39.71
+      },
+      "outsole_material": {
+        "missing": 24,
+        "total": 68,
+        "percent": 35.29
+      },
+      "court_type": {
+        "missing": 67,
+        "total": 68,
+        "percent": 98.53
+      },
+      "available_sizes": {
+        "missing": 0,
+        "total": 68,
+        "percent": 0.0
+      },
+      "colors": {
+        "missing": 0,
+        "total": 68,
+        "percent": 0.0
+      }
+    },
+    "ball": {
+      "indoor_or_outdoor": {
+        "missing": 11,
+        "total": 13,
+        "percent": 84.62
+      },
+      "material": {
+        "missing": 12,
+        "total": 13,
+        "percent": 92.31
+      },
+      "hole_count": {
+        "missing": 11,
+        "total": 13,
+        "percent": 84.62
+      },
+      "diameter_mm": {
+        "missing": 12,
+        "total": 13,
+        "percent": 92.31
+      },
+      "package_quantity": {
+        "missing": 10,
+        "total": 13,
+        "percent": 76.92
+      }
+    }
+  },
+  "variant_missing_rates": {
+    "source_variant_id": {
+      "missing": 3169,
+      "total": 3169,
+      "percent": 100.0
+    },
+    "variant_name": {
+      "missing": 3169,
+      "total": 3169,
+      "percent": 100.0
+    },
+    "color": {
+      "missing": 32,
+      "total": 3169,
+      "percent": 1.01
+    },
+    "size": {
+      "missing": 0,
+      "total": 3169,
+      "percent": 0.0
+    },
+    "thickness_mm": {
+      "missing": 3169,
+      "total": 3169,
+      "percent": 100.0
+    },
+    "price": {
+      "missing": 3169,
+      "total": 3169,
+      "percent": 100.0
+    },
+    "source_availability": {
+      "missing": 3169,
+      "total": 3169,
+      "percent": 100.0
+    }
+  },
+  "duplicate_counts": {
+    "product_ids": 0,
+    "skus": 0,
+    "urls": 0,
+    "name_brand": 0
+  },
+  "cleaning": {
+    "raw_records": 255,
+    "duplicate_products_removed": 0,
+    "duplicate_variants_removed": 0,
+    "rejected": []
+  },
+  "price_ranges_vnd": {
+    "accessory": {
+      "min": 40000,
+      "max": 693000,
+      "priced_products": 30
+    },
+    "backpack": {
+      "min": 250000,
+      "max": 1155000,
+      "priced_products": 7
+    },
+    "bag": {
+      "min": 69000,
+      "max": 580000,
+      "priced_products": 9
+    },
+    "ball": {
+      "min": 50000,
+      "max": 170000,
+      "priced_products": 13
+    },
+    "paddle": {
+      "min": 723000,
+      "max": 5149000,
+      "priced_products": 43
+    },
+    "shoe": {
+      "min": 330000,
+      "max": 3740000,
+      "priced_products": 68
+    },
+    "sportswear": {
+      "min": 50000,
+      "max": 340000,
+      "priced_products": 84
+    },
+    "training_equipment": {
+      "min": 2350000,
+      "max": 2350000,
+      "priced_products": 1
+    }
+  },
+  "errors": [],
+  "warnings": [
+    "P000726bdcdb4f2103e0d: Unparsed measurement weight_g: 225 ± 5g",
+    "P145693a563e481986bc0: Unparsed measurement weight_g: 230 ± 5g",
+    "P3266d16d7658f0596071: Unparsed measurement weight_g: 230 ± 5g",
+    "P3266d16d7658f0596071: Unparsed measurement handle_length_mm: 13.5–14cm (Boxy Handle)",
+    "P36b19d146c3a835e94d2: Unparsed measurement thickness_mm: 14mm – 16mm",
+    "P36b19d146c3a835e94d2: Unparsed measurement weight_g: 230 ± 5g",
+    "P36b19d146c3a835e94d2: Unparsed measurement handle_length_mm: 13.5cm (Octagonal Handle)",
+    "P3fafe0840631b7c7bb0e: Unparsed measurement weight_g: 230 ± 10g",
+    "P4dc4f5f390fb65265de4: Unparsed measurement weight_g: 221 – 232g",
+    "P5141ac6263750ee6e711: Unparsed measurement weight_g: ~225 ± 5 g",
+    "P5bafc95fccdd3d0fc87c: Unparsed measurement thickness_mm: 16mm (dòng Aspire có bản 13.3mm và 16mm)",
+    "P5bafc95fccdd3d0fc87c: Unparsed measurement weight_g: Khoảng 230g",
+    "P5bafc95fccdd3d0fc87c: Unparsed measurement handle_length_mm: Khoảng 14cm",
+    "P7318c9a9c310ac99ff39: Unparsed measurement weight_g: Khoảng 230g",
+    "P783ee1c056cdf9298212: Unparsed measurement weight_g: 225 ± 5g",
+    "P7ca9e28fddb794f23779: Unparsed measurement weight_g: Khoảng 225 ± 5g",
+    "P7fe873470125de43c0c9: Unparsed measurement weight_g: 230 ± 5g (bản 16mm)",
+    "P7fe873470125de43c0c9: Unparsed measurement handle_length_mm: 130–135mm",
+    "P8b9cc166b1168a91d63d: Unparsed measurement weight_g: 230 ± 5g",
+    "Pa9ed6f2b157562ba0f1d: Unparsed measurement weight_g: Khoảng 225–235g",
+    "Pa9ed6f2b157562ba0f1d: Unparsed measurement handle_length_mm: 14cm (cấu trúc TPU + metallic layer)",
+    "Pa9fb67aa4a79920b345a: Unparsed measurement weight_g: 228 ± 5g",
+    "Pac2821c7e29c34ee63bc: Unparsed measurement weight_g: ~225 ± 5 g",
+    "Pb115afaf261ddaf8f882: Unparsed measurement weight_g: 225 ± 5g",
+    "Pbd531b41b4f64bfe2224: Unparsed measurement weight_g: 230 ± 10g",
+    "Pc4cbc0b54db09617d8f7: Unparsed measurement weight_g: 225 – 235g",
+    "Pdefd8f5484e8c2c4cea3: Unparsed measurement weight_g: 230 ± 10g"
+  ],
+  "category_pages_audited": 46,
+  "category_failures": [],
+  "category_structured_urls": 165,
+  "additional_listing_urls": [
+    "https://vinapickleball.vn/ao-beyono-champ-cb11-nu.html",
+    "https://vinapickleball.vn/ao-beyono-champ-cb12-nu.html",
+    "https://vinapickleball.vn/ao-beyono-champ-cb14-nu.html",
+    "https://vinapickleball.vn/ao-beyono-dink-apk02-nu.html",
+    "https://vinapickleball.vn/ao-beyono-elite-pk15-nu.html",
+    "https://vinapickleball.vn/ao-beyono-elite-pk18-nu.html",
+    "https://vinapickleball.vn/ao-polo-bulbal-draco-nu.html",
+    "https://vinapickleball.vn/ao-the-thao-beyono-score-nu.html",
+    "https://vinapickleball.vn/ao-the-thao-bulbal-phonix-nu.html",
+    "https://vinapickleball.vn/ao-the-thao-riki-am06-nu.html",
+    "https://vinapickleball.vn/ao-the-thao-riki-nexus-03-nu.html",
+    "https://vinapickleball.vn/ao-the-thao-thoi-trang-beyono-power-ii-nu.html",
+    "https://vinapickleball.vn/giay-jogarbola-bubble-j-nu.html",
+    "https://vinapickleball.vn/giay-jogarbola-terra-nu.html",
+    "https://vinapickleball.vn/giay-lotto-garet-lotte260401w.html",
+    "https://vinapickleball.vn/giay-promax-pickleball-pi86-nu.html",
+    "https://vinapickleball.vn/giay-promax-pickleball-pi88-nu.html",
+    "https://vinapickleball.vn/giay-promax-pickleball-pi89-nu.html",
+    "https://vinapickleball.vn/giay-wika-vamos-nu.html",
+    "https://vinapickleball.vn/quan-the-thao-riki-qn01-new-nu.html"
+  ],
+  "collected_at_min": "2026-12-13T08:18:12.332440Z",
+  "collected_at_max": "2026-12-13T08:35:25.006957Z"
+}
