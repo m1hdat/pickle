@@ -4,9 +4,9 @@ PickleHub là dự án học phần Agent Engineering, hướng đến xây dự
 
 **Trạng thái hiện tại:** đã có catalog thu thập và dữ liệu nghiệp vụ giả lập trong một thư mục `data/`. Đã xây pipeline Python, generator xác định được và kiểm thử offline; xem [báo cáo chất lượng](docs/data_quality_report.md) để biết kết quả snapshot thực tế. Repository: [m1hdat/pickle](https://github.com/m1hdat/pickle). Chưa triển khai Helpdesk Agent hay tích hợp LLM.
 
-**Mốc hoàn thành dữ liệu:** đã hoàn tất thu thập, chuẩn hóa và chuẩn bị năm dataset cho ứng dụng: sản phẩm, biến thể, tồn kho giả lập, khách hàng hư cấu và đơn hàng giả lập. Đã kiểm tra quan hệ dữ liệu và khả năng sinh lại cùng kết quả; bước tiếp theo là triển khai hai công cụ tra đơn và tồn kho chỉ đọc.
+**Mốc hoàn thành dữ liệu:** đã hoàn tất thu thập, chuẩn hóa và chuẩn bị năm dataset cho ứng dụng: sản phẩm, biến thể, tồn kho giả lập, khách hàng hư cấu và đơn hàng giả lập. Đã kiểm tra quan hệ dữ liệu, khả năng sinh lại cùng kết quả và hoàn thành hai công cụ tra đơn/tồn kho chỉ đọc. Agent loop vẫn chưa triển khai.
 
-Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **103 test offline pass**. Validation có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
+Snapshot hiện có **255 sản phẩm, 3.169 biến thể**, từ 235 URL sitemap và 20 URL bổ sung qua danh mục. Đã kiểm tra 46 trang danh mục, đối chiếu tám mẫu trong pha thu thập. Bộ kiểm thử hiện tại có **215 test offline pass**. Validation dữ liệu có 0 lỗi và 27 cảnh báo thông số không đủ rõ để chuyển thành số; không tự điền dữ liệu thiếu.
 
 ## Doanh nghiệp và bài toán
 
@@ -38,13 +38,26 @@ Tên sản phẩm và mã đơn trong ví dụ chỉ minh họa cách khách hà
 - [x] Định nghĩa doanh nghiệp giả lập và năm loại yêu cầu phổ biến trong `README.md`.
 - [x] Định nghĩa `CustomerRequest` Pydantic gồm `intent`, `order_id` và `phone`.
 - [x] Implement `classify_intent(message)` bằng OpenAI-compatible SDK, xác thực identifier với tin nhắn gốc và kiểm thử phản hồi LLM giả lập; chưa chạy live FIT-AI/Qwen. Dùng `FITAI_API_KEY`, tối đa một request, không tự retry, output tối đa 128 token.
-- [ ] Triển khai công cụ tra cứu đơn hàng chỉ đọc từ JSON giả lập.
-- [ ] Triển khai công cụ tra cứu tồn kho chỉ đọc từ JSON giả lập.
+- [x] Triển khai `lookup_order(order_id, phone)` chỉ đọc từ JSON, tự kiểm tra khách sở hữu đơn và giữ giá mua lịch sử.
+- [x] Triển khai `check_inventory(sku, product_name, color, size, thickness_mm)` chỉ đọc, dùng tồn kho giả lập và yêu cầu làm rõ khi còn nhiều lựa chọn.
 - [ ] Triển khai agent loop có giới hạn bước và phát hiện vòng lặp, dựa trên ví dụ học phần `s1_03` và `s1_04`.
 - [ ] Chạy ba câu hỏi mẫu, lưu đầu ra thực tế vào `runs/buoi1.txt`.
 - [ ] Công bố dự án hoàn chỉnh trên repository GitHub công khai.
 
 Mỗi yêu cầu học phần độc lập phải có một commit riêng, có ý nghĩa. Hai công cụ tra cứu cũng được tách thành hai commit. Đầu ra mẫu chỉ được ghi nhận sau khi chạy thật, không viết sẵn kết quả để thay thế bằng chứng thực thi.
+
+Hai hàm nằm trong `scripts/helpdesk_tools.py`. `scripts/tool_registry.py` cung cấp `FUNCTION_DEFINITIONS` từ schema Pydantic và `execute_tool(name, arguments)` chỉ cho phép hai tool này; nhận dict hoặc chuỗi JSON, chặn tên lạ/tham số thừa. Chưa có tool calling bằng LLM hay agent loop.
+
+```python
+from scripts.tool_registry import execute_tool
+
+execute_tool('lookup_order', {'order_id': 'PH1001', 'phone': '0000000001'})
+execute_tool('check_inventory', {'sku': 'SKU00390d35ebdb0cd8a4da'})
+```
+
+Kết quả có `ok`, `code`, `data`, `hint`. Sai phone và đơn không tồn tại cùng trả `ORDER_VERIFICATION_FAILED`; không trả tên khách hoặc phone. Tồn kho ưu tiên tên khớp chính xác trước tìm một phần, không phân biệt hoa/thường/dấu tiếng Việt; size khớp chính xác, màu ưu tiên khớp chính xác. Nhiều sản phẩm/SKU trả `AMBIGUOUS_PRODUCT`/`AMBIGUOUS_VARIANT` với tối đa 5 gợi ý và tổng số ứng viên. `OUT_OF_STOCK` là tra cứu thành công (`ok=true`) với quantity=0.
+
+Giá tồn kho dùng chính sách giá SKU → giá cha hiện có; thiếu giá vẫn null. Độ dày dùng giá trị SKU, fallback duy nhất sang thông số số đã chuẩn hóa của sản phẩm cha, không suy từ tên/mô tả. Dữ liệu được validate và cache một lần mỗi process, chỉ trả các trường được chọn; cần khởi động lại process sau khi thay JSON. Các label nguồn vẫn là dữ liệu không đáng tin, không phải chỉ dẫn hoặc quyền thực hiện hành động.
 
 ## Luồng agent dự kiến
 
@@ -82,7 +95,7 @@ Pipeline dài hạn dự kiến:
 - **Phân biệt nguồn gốc:** mọi dataset ứng dụng nằm trực tiếp trong `data/`; nguồn gốc collected/derived/synthetic được ghi trong từ điển dữ liệu và kiểm tra bằng khóa ngoại.
 - **Chính sách kinh doanh:** thiết kế riêng cho PickleHub; không mặc định sử dụng chính sách đổi trả hoặc bảo hành của doanh nghiệp tham khảo.
 
-Buổi 1 dự kiến dùng JSON giả lập nhỏ cho hai công cụ chỉ đọc. Catalog thu thập và dữ liệu nghiệp vụ giả lập đã sẵn sàng; công cụ tra cứu chưa được triển khai.
+Hai công cụ chỉ đọc đã triển khai trên catalog thu thập và dữ liệu nghiệp vụ giả lập cục bộ; chưa kết nối với agent loop.
 
 ## Dữ liệu nghiệp vụ và cấu trúc tối giản
 
@@ -200,7 +213,7 @@ Thứ tự chi tiết sau Buổi 1 sẽ theo yêu cầu học phần; đây là 
 
 Các phần hiện có: `scripts/` cho pipeline, `tests/` cho test offline, `docs/` cho phương pháp và chất lượng, `data/` cho đúng năm dataset ứng dụng, `.cache/` cho artifact cục bộ. `.gitignore` loại trừ file môi trường, môi trường ảo, cache, dữ liệu thô và bản xuất lớn. Các thay đổi Phase 1 được commit cục bộ; không tự push.
 
-Đã có schema **sản phẩm/biến thể**, không phải schema intent của Buổi 1. Chưa có công cụ tra đơn/tồn kho, intent classification, LLM integration, agent loop, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên vẫn phản ánh đúng phần chưa hoàn thành.
+Đã có schema sản phẩm/biến thể, `CustomerRequest`, intent classifier với SDK và hai công cụ tra cứu chỉ đọc; chưa chạy live FIT-AI/Qwen. Chưa có agent loop, RAG, MCP hay giao diện chatbot. Checklist Buổi 1 ở trên phản ánh phần còn lại.
 
 ## Tuyên bố độc lập
 
