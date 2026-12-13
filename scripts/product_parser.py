@@ -20,7 +20,7 @@ def structured_nodes(soup):
         yield from flatten(json.loads(script.string or script.get_text()))
 
 
-def embedded_product(soup):
+def embedded_field(soup, field):
     chunks = []
     decoder = json.JSONDecoder()
     for script in soup.find_all('script'):
@@ -31,13 +31,17 @@ def embedded_product(soup):
             if len(payload) > 1 and payload[0] == 1 and isinstance(payload[1], str):
                 chunks.append(payload[1])
     stream = ''.join(chunks)
-    match = re.search(r'"initialProduct"\s*:\s*', stream)
+    match = re.search('"' + re.escape(field) + r'"\s*:\s*', stream)
     if not match:
         return None
     value, _ = decoder.raw_decode(stream[match.end():])
-    if not isinstance(value, dict):
-        raise ValueError('initialProduct is not an object')
+    if value is not None and not isinstance(value, dict):
+        raise ValueError(f'{field} is not an object')
     return value
+
+
+def embedded_product(soup):
+    return embedded_field(soup, 'initialProduct')
 
 
 def parse_variants(value):
@@ -95,7 +99,7 @@ def parse_product(html, source_url, collected_at):
         'source_category': embedded.get('category'), 'source_url': url,
         'currency': offers.get('priceCurrency'), 'price': offers.get('price'),
         'embedded_price': embedded.get('price'),
-        'original_price': embedded.get('original_price'),
+        'original_price': None, 'price_rule': 'JSON-LD Offer.price; no verified original price',
         'availability_status': offers.get('availability'), 'image_urls': images,
         'specs': embedded.get('specs') or {}, 'collected_at': collected_at,
         'variants': [], 'variant_axes': {}, 'parser_warnings': [],
@@ -105,7 +109,15 @@ def parse_product(html, source_url, collected_at):
         cells = row.find_all(['td', 'th'])
         if len(cells) == 2:
             record['specs'].setdefault(cells[0].get_text(' ', strip=True), cells[1].get_text(' ', strip=True))
-    if embedded.get('price') != offers.get('price'):
+    promo = embedded_field(soup, 'initialPromo')
+    verified_promo = (promo and isinstance(promo.get('price'), (int, float))
+                      and promo.get('price') == embedded.get('price')
+                      and promo.get('sale_price') == offers.get('price')
+                      and promo['price'] >= promo['sale_price'])
+    if verified_promo:
+        record['original_price'] = promo['price']
+        record['price_rule'] = 'initialPromo.price=initialProduct.price; initialPromo.sale_price=JSON-LD Offer.price'
+    elif embedded.get('price') != offers.get('price'):
         record['parser_warnings'].append('JSON-LD and embedded prices differ')
     record['variants'], record['variant_axes'], warnings = parse_variants(embedded.get('variants'))
     record['parser_warnings'].extend(warnings)

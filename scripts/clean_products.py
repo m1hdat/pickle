@@ -150,7 +150,7 @@ def clean_record(row):
         'image_urls': list(dict.fromkeys(row.get('image_urls', []))), 'collected_at': row['collected_at'],
         'specifications': specs, 'source_specifications': {text(k): text(v) for k, v in row['specs'].items() if text(k)},
         'provenance': {'record_type': 'collected', 'extraction': 'JSON-LD + server-embedded initialProduct + tables',
-                       'specification_rules': origins, 'text_reference': url},
+                       'specification_rules': origins, 'price_rule': row.get('price_rule'), 'text_reference': url},
         'quality_flags': list(row.get('parser_warnings', [])) + flags,
     }
     variants = []

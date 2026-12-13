@@ -112,3 +112,18 @@ def test_unlabelled_units_are_not_guessed():
     product, _ = clean_record(raw)
     assert product['specifications']['length_mm'] is None
     assert product['specifications']['thickness_mm'] == 16
+
+
+def test_verified_promotion_original_and_discounted_price():
+    html = html_fixture()
+    # JSON-LD current price remains 799000, embedded list price becomes 900000.
+    soup_marker = '<script>self.__next_f.push('
+    before, after = html.split(soup_marker, 1)
+    payload = json.loads(after.removesuffix(')</script>'))
+    payload[1] = payload[1].replace('"price": 799000', '"price": 900000')
+    payload[1] = payload[1].replace('"initialProduct":', '"initialPromo": {"price": 900000, "sale_price": 799000}, "initialProduct":')
+    html = before + soup_marker + json.dumps(payload) + ')</script>'
+    raw = parse_product(html, URL, STAMP)
+    assert raw['original_price'] == 900000
+    assert raw['price'] == 799000
+    assert raw['parser_warnings'] == []
