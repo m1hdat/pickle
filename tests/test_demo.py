@@ -60,6 +60,32 @@ def test_cli_selection_and_budget_failure_do_not_fall_back(tmp_path, monkeypatch
     capsys.readouterr()
 
 
+def test_save_mock_writes_only_labelled_mock_outputs(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    monkeypatch.delenv('FITAI_API_KEY', raising=False)
+    assert demo.main(['--save-mock']) == 0
+    report = read_json(tmp_path / 'runs/buoi1_mock.txt')
+    assert report == read_json(tmp_path / '.cache/demo_mock.json')
+    assert report['mode'] == 'MOCK' and report['evaluation'] == 'deterministic_mock_integration'
+    assert len(report['cases']) == 3
+    assert all(row['mode'] == 'MOCK' and row['verified'] for row in report['cases'])
+    assert all(row['execution']['usage']['total_tokens'] is None for row in report['cases'])
+    assert not (tmp_path / 'runs/buoi1.txt').exists()
+    capsys.readouterr()
+
+
+def test_save_mock_rejects_live_mode_before_any_execution(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Conflicting output modes must not invoke the agent')
+    monkeypatch.setattr(demo.agent, 'run_agent_detailed', forbidden)
+    with pytest.raises(SystemExit) as error:
+        demo.main(['--live', '--save-mock'])
+    assert error.value.code == 2
+    assert not (tmp_path / 'runs').exists()
+    assert 'cannot be combined' in capsys.readouterr().err
+
+
 def test_live_preflight_without_credentials_never_invokes_agent_or_mock(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(demo, 'ROOT', tmp_path)
     monkeypatch.delenv('FITAI_API_KEY', raising=False)

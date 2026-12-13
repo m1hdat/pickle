@@ -215,10 +215,13 @@ def verify_evidence(case, evidence):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', help='Explicitly use FIT-AI; consumes API budget. No mock fallback.')
+    parser.add_argument('--save-mock', action='store_true', help='Save labelled mock output to runs/buoi1_mock.txt; never live output.')
     parser.add_argument('--case', choices=['all', '1', '2', '3'], default='all')
     parser.add_argument('--max-steps', type=int, default=agent.MAX_STEPS)
     parser.add_argument('--max-tools', type=int, default=agent.MAX_TOOLS)
     args = parser.parse_args(argv)
+    if args.live and args.save_mock:
+        parser.error('--save-mock cannot be combined with --live')
     if args.max_steps < 0 or args.max_tools < 0:
         parser.error('Budgets must be non-negative')
     if args.live and not (os.getenv('FITAI_API_KEY') or '').strip():
@@ -268,6 +271,8 @@ def main(argv=None):
                 output.write(json.dumps({**report, 'cases': attempted}, ensure_ascii=False, indent=2) + '\n')
     else:
         write_json(ROOT / '.cache/demo_mock.json', report)
+        if args.save_mock:
+            write_json(ROOT / 'runs/buoi1_mock.txt', report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if len(records) == len(cases) and all(record['verified'] for record in records) else 1
 
