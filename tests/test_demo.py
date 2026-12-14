@@ -161,7 +161,7 @@ def test_live_runner_stops_after_first_api_failure_without_retry(fake_live_envir
         from openai import APIStatusError
         requests.append(kwargs)
         raise APIStatusError('Sensitive upstream text must not be persisted',
-                             response=Response(status, request=Request('POST', demo.intent_classifier.BASE_URL + '/chat/completions')),
+                             response=Response(status, request=Request('POST', 'https://example.invalid/v1/chat/completions')),
                              body=None)
 
     @contextmanager
@@ -196,7 +196,7 @@ def test_live_runner_stops_on_timeout_without_retry(fake_live_environment, monke
     def create(**kwargs):
         requests.append(kwargs)
         if sdk_timeout:
-            raise APITimeoutError(request=Request('POST', demo.intent_classifier.BASE_URL + '/chat/completions'))
+            raise APITimeoutError(request=Request('POST', 'https://example.invalid/v1/chat/completions'))
         raise TimeoutError('Sensitive timeout details')
 
     @contextmanager

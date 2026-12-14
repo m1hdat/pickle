@@ -8,7 +8,6 @@ from pydantic import ValidationError
 
 from scripts.schemas import CustomerRequest
 
-BASE_URL = 'https://api-fit.hcmus.edu.vn/v1'
 MODEL = 'Qwen-27B'
 MAX_OUTPUT_TOKENS = 128
 SYSTEM_PROMPT = (
@@ -32,7 +31,7 @@ def create_client():
     key = os.getenv('FITAI_API_KEY')
     if not key or not key.strip():
         raise ClassificationError('Missing FITAI_API_KEY')
-    return OpenAI(api_key=key, base_url=BASE_URL, max_retries=0, timeout=20.0)
+    return OpenAI(api_key=key, max_retries=0, timeout=20.0)
 
 
 def _classification_response(client, message):

@@ -51,7 +51,7 @@ def test_request_budget_and_configuration(llm):
     create.return_value = response('{"intent":"unknown","order_id":null,"phone":null}')
     message = '  Chào shop 👋\n'
     module.classify_intent(message)
-    factory.assert_called_once_with(api_key='offline-test-key', base_url='https://api-fit.hcmus.edu.vn/v1', max_retries=0, timeout=20.0)
+    factory.assert_called_once_with(api_key='offline-test-key', max_retries=0, timeout=20.0)
     kwargs = create.call_args.kwargs
     assert kwargs == {'model': 'Qwen-27B', 'messages': [{'role': 'system', 'content': module.SYSTEM_PROMPT}, {'role': 'user', 'content': message}],
                       'response_format': {'type': 'json_object'}, 'temperature': 0, 'max_tokens': 128}
